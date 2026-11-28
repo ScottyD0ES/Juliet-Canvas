@@ -161,13 +161,12 @@
     gap: 9px;
   }
 
-  /* Header & Modes */
+  /* Header */
   .brand-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 8px;
   }
 
   .brand-title {
@@ -189,34 +188,6 @@
     background: rgba(56, 189, 248, 0.15);
     border: 1px solid rgba(56, 189, 248, 0.4);
     color: #7dd3fc;
-  }
-
-  .mode-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-    background: rgba(8, 6, 18, 0.75);
-    padding: 4px;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-  }
-
-  .mode-btn {
-    border: none;
-    background: transparent;
-    color: var(--text-dim);
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 7px 6px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.18s ease;
-  }
-
-  .mode-btn.active {
-    background: linear-gradient(135deg, rgba(168, 85, 247, 0.45), rgba(56, 189, 248, 0.3));
-    color: #fff;
-    border: 1px solid rgba(216, 180, 254, 0.35);
   }
 
   /* Field Labels & Inputs */
@@ -271,7 +242,7 @@
 
   textarea {
     resize: vertical;
-    min-height: 64px;
+    min-height: 58px;
     line-height: 1.4;
   }
 
@@ -293,7 +264,7 @@
     transform: scale(0.96);
   }
 
-  /* Compact 2x2 Grid Action Matrix */
+  /* Compact Grid Action Matrix */
   .utility-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -313,11 +284,14 @@
     transition: all 0.18s ease;
   }
 
+  .btn-toggle.full-span {
+    grid-column: 1 / -1;
+  }
+
   .btn-toggle:active {
     transform: scale(0.97);
   }
 
-  .btn-toggle.active,
   .btn-toggle.accent-cyan {
     background: rgba(56, 189, 248, 0.16);
     border-color: rgba(56, 189, 248, 0.5);
@@ -329,6 +303,34 @@
     border-color: var(--accent-cyan);
     color: #fff;
     box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+  }
+
+  .btn-toggle.rotate-active {
+    background: rgba(250, 204, 21, 0.2);
+    border-color: var(--accent-yellow);
+    color: #fef08a;
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.22);
+  }
+
+  /* Scratchpad Header Mini Actions */
+  .pad-actions {
+    display: flex;
+    gap: 5px;
+  }
+
+  .btn-mini {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    color: #bae6fd;
+    padding: 2px 7px;
+    font-size: 0.65rem;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: 700;
+  }
+
+  .btn-mini:active {
+    transform: scale(0.95);
   }
 
   /* Tappable 36-Char Keyed Sequence Card */
@@ -439,6 +441,12 @@
     border: 1px solid var(--cell-border);
     border-radius: 7px;
     overflow: hidden;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .static-cell.cell-flash {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: var(--accent-cyan);
   }
 
   /* Static Reference Perimeter Glyphs */
@@ -553,35 +561,6 @@
     color: #ffffff;
     text-shadow: 0 2px 12px rgba(56, 189, 248, 0.55);
   }
-
-  .io-section {
-    display: none;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .io-section.visible {
-    display: flex;
-  }
-
-  .btn-secondary {
-    background: rgba(56, 189, 248, 0.16);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    color: #bae6fd;
-    padding: 3px 9px;
-    font-size: 0.7rem;
-    border-radius: 5px;
-    cursor: pointer;
-    font-weight: 700;
-  }
-
-  .status-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.68rem;
-    color: var(--text-dim);
-  }
 </style>
 </head>
 <body>
@@ -603,26 +582,21 @@
           <div class="quad-carrier" id="quad-carrier-3"></div>
         </div>
       </div>
-      <span class="rim-hint-bottom" id="rim-config-footer">MASTER MOD 1 (0°) · SCREEN Q1–Q4: 1111</span>
+      <span class="rim-hint-bottom" id="rim-config-footer">CONFIG: 1 | 1111 (FLAT)</span>
     </div>
   </main>
 
   <!-- RIGHT (Desktop/iPad) / TOP (Mobile): Controls & Telemetry Sidebar -->
   <aside class="control-sidebar">
-    <!-- Brand & Mode Tabs -->
+    <!-- Brand & Rotor State -->
     <section class="card">
       <div class="brand-row">
         <div class="brand-title">RGC36 SANDBOX</div>
         <span class="rotor-badge" id="rotor-state-badge">1 | 1111</span>
       </div>
-      <div class="mode-tabs">
-        <button class="mode-btn active" data-mode="reference">Reference</button>
-        <button class="mode-btn" data-mode="encode">Live Encode</button>
-        <button class="mode-btn" data-mode="decode">Live Decode</button>
-      </div>
     </section>
 
-    <!-- Keyword Input (Loads Flat 1 | 1111 in Reference Mode) -->
+    <!-- Keyword Input (Loads Flat 1 | 1111) -->
     <section class="card">
       <div class="field-label">
         <span>Cipher Keyword (Loads Flat 1 | 1111)</span>
@@ -641,33 +615,26 @@
         <span class="highlight" id="master-angle-label">MOD 1 · 0° (HINT A)</span>
       </div>
       <div class="utility-grid">
-        <button class="btn-toggle accent-cyan" id="cycle-master-btn">Rotate Master (Mod 1 → 2)</button>
+        <button class="btn-toggle accent-cyan" id="cycle-master-btn">Rotate Master (1 → 2)</button>
         <button class="btn-toggle accent-cyan" id="apply-key-rotors-btn">Engage Key Mod 4</button>
         <button class="btn-toggle" id="swap-symbols-btn">Swap Symbols / Chars</button>
         <button class="btn-toggle" id="reset-flat-btn">Reset 1 | 1111</button>
+        <button class="btn-toggle active full-span" id="tap-action-btn">Square Tap: Type into Pad</button>
       </div>
     </section>
 
-    <!-- Live Encode / Decode Workspace -->
-    <section class="card io-section" id="io-card">
-      <div>
-        <div class="field-label">
-          <span id="io-input-label">Plaintext Input</span>
-          <span class="highlight" id="first-char-info">1ST CHAR: —</span>
+    <!-- Tap-to-Input Scratchpad -->
+    <section class="card">
+      <div class="field-label">
+        <span>Grid Tap Output Pad</span>
+        <div class="pad-actions">
+          <button class="btn-mini" id="pad-space-btn">Space</button>
+          <button class="btn-mini" id="pad-bksp-btn">⌫</button>
+          <button class="btn-mini" id="pad-clear-btn">Clear</button>
+          <button class="btn-mini" id="pad-copy-btn">Copy</button>
         </div>
-        <textarea id="io-input" placeholder="Type message to encode..."></textarea>
       </div>
-      <div>
-        <div class="field-label">
-          <span id="io-output-label">RGC36 Ciphertext Output</span>
-          <button class="btn-secondary" id="copy-output-btn">Copy</button>
-        </div>
-        <textarea id="io-output" readonly placeholder="Output appears here..."></textarea>
-      </div>
-      <div class="status-bar">
-        <span id="ioc-readout">IoC: —</span>
-        <span id="hint-readout">Tail Hint: —</span>
-      </div>
+      <textarea id="tap-pad-input" placeholder="Tap any grid square to type its character here..."></textarea>
     </section>
 
     <!-- Tappable 36-Char Keyed Sequence (Toggles Mod 4 / Mod 10 on Tap) -->
@@ -738,7 +705,6 @@
 
   // Application State
   const state = {
-    mode: "reference",        // 'reference' | 'encode' | 'decode'
     keyword: "",
     keyedAlphabet: STD_ALPHABET.split(""),
     masterMod4: 1,            // 1..4
@@ -746,6 +712,7 @@
     subMod4: [1, 1, 1, 1],    // Orientation (1..4) of underlying sub-grids 0..3
     subDeg: [0, 0, 0, 0],     // Cumulative degrees for smooth CW rotation
     symbolSwapMode: false,
+    tapMode: "type",          // 'type' | 'rotate'
     taiStripMode: "mod4"      // 'mod4' | 'mod10'
   };
 
@@ -769,20 +736,16 @@
   const applyKeyRotorsBtn = document.getElementById("apply-key-rotors-btn");
   const swapSymbolsBtn = document.getElementById("swap-symbols-btn");
   const resetFlatBtn = document.getElementById("reset-flat-btn");
+  const tapActionBtn = document.getElementById("tap-action-btn");
   const masterAngleLabel = document.getElementById("master-angle-label");
+  const tapPadInput = document.getElementById("tap-pad-input");
+  const padSpaceBtn = document.getElementById("pad-space-btn");
+  const padBkspBtn = document.getElementById("pad-bksp-btn");
+  const padClearBtn = document.getElementById("pad-clear-btn");
+  const padCopyBtn = document.getElementById("pad-copy-btn");
   const taiCard = document.getElementById("tai-card");
   const taiModeLabel = document.getElementById("tai-mode-label");
   const taiStripEl = document.getElementById("tai-strip");
-  const modeBtns = document.querySelectorAll(".mode-btn");
-  const ioCard = document.getElementById("io-card");
-  const ioInput = document.getElementById("io-input");
-  const ioOutput = document.getElementById("io-output");
-  const ioInputLabel = document.getElementById("io-input-label");
-  const ioOutputLabel = document.getElementById("io-output-label");
-  const firstCharInfo = document.getElementById("first-char-info");
-  const iocReadout = document.getElementById("ioc-readout");
-  const hintReadout = document.getElementById("hint-readout");
-  const copyOutputBtn = document.getElementById("copy-output-btn");
 
   // Helper: True Alphabet Index (1..36)
   function getTAI(char) {
@@ -846,6 +809,58 @@
     });
   }
 
+  // Mathematical Matrix Lookup matching the exact Physical Rotations
+  function rotateMatrixCW(mat, times) {
+    let res = mat.map(row => [...row]);
+    const n = res.length;
+    const turns = ((times % 4) + 4) % 4;
+    for (let t = 0; t < turns; t++) {
+      const next = Array.from({ length: n }, () => Array(n).fill(0));
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          next[c][n - 1 - r] = res[r][c];
+        }
+      }
+      res = next;
+    }
+    return res;
+  }
+
+  function getPermutedGrid() {
+    let grid = Array.from({ length: 6 }, (_, r) =>
+      Array.from({ length: 6 }, (_, c) => r * 6 + c)
+    );
+
+    for (let q = 0; q < 4; q++) {
+      const r0 = q >= 2 ? 3 : 0;
+      const c0 = q % 2 === 1 ? 3 : 0;
+      const sub = [
+        [grid[r0][c0], grid[r0][c0 + 1], grid[r0][c0 + 2]],
+        [grid[r0 + 1][c0], grid[r0 + 1][c0 + 1], grid[r0 + 1][c0 + 2]],
+        [grid[r0 + 2][c0], grid[r0 + 2][c0 + 1], grid[r0 + 2][c0 + 2]]
+      ];
+      const rotSub = rotateMatrixCW(sub, state.subMod4[q] - 1);
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          grid[r0 + r][c0 + c] = rotSub[r][c];
+        }
+      }
+    }
+
+    grid = rotateMatrixCW(grid, state.masterMod4 - 1);
+    return grid;
+  }
+
+  // Insert value at cursor position inside the scratchpad textarea
+  function insertIntoPad(val) {
+    const start = tapPadInput.selectionStart ?? tapPadInput.value.length;
+    const end = tapPadInput.selectionEnd ?? tapPadInput.value.length;
+    const current = tapPadInput.value;
+    tapPadInput.value = current.slice(0, start) + val + current.slice(end);
+    const nextPos = start + val.length;
+    tapPadInput.selectionStart = tapPadInput.selectionEnd = nextPos;
+  }
+
   // Initialize Dual-Layer DOM
   function initGridDOM() {
     staticBedEl.innerHTML = "";
@@ -879,7 +894,16 @@
 
         cell.addEventListener("click", e => {
           e.stopPropagation();
-          rotateScreenQuadrantCW(screenQuad);
+          if (state.tapMode === "rotate") {
+            rotateScreenQuadrantCW(screenQuad);
+          } else {
+            const val = state.symbolSwapMode
+              ? STATIC_SYMBOLS[idx]
+              : state.keyedAlphabet[getPermutedGrid()[r][c]];
+            insertIntoPad(val);
+            cell.classList.add("cell-flash");
+            setTimeout(() => cell.classList.remove("cell-flash"), 180);
+          }
         });
 
         staticBedEl.appendChild(cell);
@@ -919,12 +943,9 @@
     state.subMod4[logicalSub] = (state.subMod4[logicalSub] % 4) + 1;
     state.subDeg[logicalSub] += 90;
     applyPhysicalRotations();
-
-    if (state.mode === "encode") runEncode(ioInput.value);
-    if (state.mode === "decode") runDecode(ioInput.value);
   }
 
-  // Step 2: Set fixed Screen Quadrants Q1(TL), Q2(TR), Q3(BL), Q4(BR) from first 4 keyed chars
+  // Set fixed Screen Quadrants Q1(TL), Q2(TR), Q3(BL), Q4(BR) from first 4 keyed chars
   function applyKeywordToScreenQuadrants() {
     for (let screenQuad = 0; screenQuad < 4; screenQuad++) {
       const targetOrient = getMod4(getTAI(state.keyedAlphabet[screenQuad]));
@@ -970,48 +991,6 @@
     cycleMasterBtn.textContent = `Rotate Master (${state.masterMod4} → ${nextMod})`;
   }
 
-  // Mathematical Matrix Lookup matching the exact Physical Rotations
-  function rotateMatrixCW(mat, times) {
-    let res = mat.map(row => [...row]);
-    const n = res.length;
-    const turns = ((times % 4) + 4) % 4;
-    for (let t = 0; t < turns; t++) {
-      const next = Array.from({ length: n }, () => Array(n).fill(0));
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) {
-          next[c][n - 1 - r] = res[r][c];
-        }
-      }
-      res = next;
-    }
-    return res;
-  }
-
-  function getPermutedGrid() {
-    let grid = Array.from({ length: 6 }, (_, r) =>
-      Array.from({ length: 6 }, (_, c) => r * 6 + c)
-    );
-
-    for (let q = 0; q < 4; q++) {
-      const r0 = q >= 2 ? 3 : 0;
-      const c0 = q % 2 === 1 ? 3 : 0;
-      const sub = [
-        [grid[r0][c0], grid[r0][c0 + 1], grid[r0][c0 + 2]],
-        [grid[r0 + 1][c0], grid[r0 + 1][c0 + 1], grid[r0 + 1][c0 + 2]],
-        [grid[r0 + 2][c0], grid[r0 + 2][c0 + 1], grid[r0 + 2][c0 + 2]]
-      ];
-      const rotSub = rotateMatrixCW(sub, state.subMod4[q] - 1);
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          grid[r0 + r][c0 + c] = rotSub[r][c];
-        }
-      }
-    }
-
-    grid = rotateMatrixCW(grid, state.masterMod4 - 1);
-    return grid;
-  }
-
   // Render the Tappable 36-Char Keyed Sequence Strip (Mod 4 vs Mod 10)
   function renderTAIStrip() {
     taiStripEl.innerHTML = "";
@@ -1038,150 +1017,7 @@
     renderTAIStrip();
   });
 
-  // Compute Index of Coincidence (IoC)
-  function computeIoC(text) {
-    const clean = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const N = clean.length;
-    if (N < 2) return 0;
-    const freq = {};
-    for (const ch of clean) freq[ch] = (freq[ch] || 0) + 1;
-    let sum = 0;
-    for (const k in freq) sum += freq[k] * (freq[k] - 1);
-    return sum / (N * (N - 1));
-  }
-
-  // Live Encode
-  function runEncode(plaintext) {
-    const raw = plaintext.toUpperCase();
-    const firstValid = raw.match(/[A-Z0-9]/);
-    if (!firstValid) {
-      firstCharInfo.textContent = "1ST CHAR: —";
-      ioOutput.value = "";
-      iocReadout.textContent = "IoC: —";
-      hintReadout.textContent = "Tail Hint: —";
-      return;
-    }
-
-    // Step 1: Rotate Master Grid to TAI Mod 4 of first plaintext character
-    const firstCh = firstValid[0];
-    const firstTAI = getTAI(firstCh);
-    const targetMaster = getMod4(firstTAI);
-    state.masterDeg = stepAngleToMod4(state.masterDeg, targetMaster);
-    state.masterMod4 = targetMaster;
-
-    // Step 2: Set Screen Quadrants Q1..Q4 from first four keyed characters
-    applyKeywordToScreenQuadrants();
-    applyPhysicalRotations();
-    firstCharInfo.textContent = `1ST CHAR: ${firstCh} (TAI ${firstTAI} → MOD ${state.masterMod4})`;
-
-    const mat = getPermutedGrid();
-    const flatOrder = mat.flat().map(idx => state.keyedAlphabet[idx]);
-    const screenQuads = getScreenQuadrantOrientations();
-
-    const words = raw.trim().split(/\s+/).filter(Boolean);
-    const encodedWords = [];
-    let step = 0;
-
-    words.forEach((word, wIdx) => {
-      const hasNumber = /\d/.test(word);
-      const cleanChars = word.replace(/[^A-Z0-9]/g, "");
-      if (!cleanChars) return;
-
-      let out = "";
-      for (let i = 0; i < cleanChars.length; i++) {
-        const ch = cleanChars[i];
-        const pIdx = flatOrder.indexOf(ch);
-        const rotorShift =
-          (step * 7 +
-            Math.floor(step / 3) * 5 +
-            Math.floor(step / 6) * 11 +
-            wIdx * 3 +
-            state.masterMod4) %
-          36;
-        out += flatOrder[(pIdx + rotorShift) % 36];
-        step++;
-      }
-
-      if (hasNumber) out = `Z${out}Z`;
-      encodedWords.push(out);
-    });
-
-    let joined = "";
-    encodedWords.forEach((ew, idx) => {
-      joined += ew;
-      if (idx < encodedWords.length - 1) {
-        const delim = ((idx + state.masterMod4 + screenQuads[0]) % 9) + 1;
-        joined += String(delim);
-      }
-    });
-
-    const tailHint = STD_ALPHABET[state.masterMod4 - 1];
-    const finalCipher = joined ? `${joined}${tailHint}` : "";
-
-    ioOutput.value = finalCipher;
-    const ioc = computeIoC(finalCipher);
-    iocReadout.textContent = `IoC: ${ioc.toFixed(4)} (Noise ≈ 0.0278)`;
-    hintReadout.textContent = `Tail Hint: ${tailHint} (Mod ${state.masterMod4})`;
-  }
-
-  // Live Decode
-  function runDecode(ciphertext) {
-    const cleanAll = ciphertext.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (cleanAll.length < 2) {
-      firstCharInfo.textContent = "TAIL HINT: —";
-      ioOutput.value = "";
-      return;
-    }
-
-    // Step 1: Rotate Master Grid to TAI Mod 4 of trailing ciphertext character
-    const tailHint = cleanAll.slice(-1);
-    const hintTAI = getTAI(tailHint);
-    const targetMaster = getMod4(hintTAI);
-    state.masterDeg = stepAngleToMod4(state.masterDeg, targetMaster);
-    state.masterMod4 = targetMaster;
-
-    // Step 2: Set Screen Quadrants Q1..Q4 from first four keyed characters
-    applyKeywordToScreenQuadrants();
-    applyPhysicalRotations();
-    firstCharInfo.textContent = `TAIL HINT: ${tailHint} → MASTER MOD ${state.masterMod4}`;
-
-    const body = ciphertext.trim().toUpperCase().slice(0, -1);
-    const mat = getPermutedGrid();
-    const flatOrder = mat.flat().map(idx => state.keyedAlphabet[idx]);
-
-    const tokens = body.split(/[1-9]/).filter(Boolean);
-    const decodedWords = [];
-    let step = 0;
-
-    tokens.forEach((tok, wIdx) => {
-      let core = tok.replace(/[^A-Z0-9]/g, "");
-      if (core.startsWith("Z") && core.endsWith("Z") && core.length > 2) {
-        core = core.slice(1, -1);
-      }
-      let plainWord = "";
-      for (let i = 0; i < core.length; i++) {
-        const cChar = core[i];
-        const cIdx = flatOrder.indexOf(cChar);
-        const rotorShift =
-          (step * 7 +
-            Math.floor(step / 3) * 5 +
-            Math.floor(step / 6) * 11 +
-            wIdx * 3 +
-            state.masterMod4) %
-          36;
-        const pIdx = (cIdx - rotorShift + 360) % 36;
-        plainWord += flatOrder[pIdx];
-        step++;
-      }
-      decodedWords.push(plainWord);
-    });
-
-    ioOutput.value = decodedWords.join(" ");
-    iocReadout.textContent = `Recovered: ${decodedWords.length} word(s)`;
-    hintReadout.textContent = `Master Lock: Mod ${state.masterMod4}`;
-  }
-
-  // Handle Keyword Changes: Loads flat 1 | 1111 in Reference Mode
+  // Handle Keyword Changes: Loads flat 1 | 1111
   function handleKeywordUpdate() {
     state.keyedAlphabet = buildKeyedAlphabet(state.keyword);
     const cleanLen = state.keyword.replace(/[^A-Z0-9]/gi, "").length;
@@ -1189,19 +1025,13 @@
     renderTAIStrip();
     updateCarrierCharacters();
 
-    if (state.mode === "reference") {
-      state.masterMod4 = 1;
-      state.masterDeg = stepAngleToMod4(state.masterDeg, 1);
-      for (let q = 0; q < 4; q++) {
-        state.subMod4[q] = 1;
-        state.subDeg[q] = stepAngleToMod4(state.subDeg[q], 1);
-      }
-      applyPhysicalRotations();
-    } else if (state.mode === "encode") {
-      runEncode(ioInput.value);
-    } else if (state.mode === "decode") {
-      runDecode(ioInput.value);
+    state.masterMod4 = 1;
+    state.masterDeg = stepAngleToMod4(state.masterDeg, 1);
+    for (let q = 0; q < 4; q++) {
+      state.subMod4[q] = 1;
+      state.subDeg[q] = stepAngleToMod4(state.subDeg[q], 1);
     }
+    applyPhysicalRotations();
   }
 
   // Helper to cycle Master Grid 1 -> 2 -> 3 -> 4 -> 1
@@ -1209,8 +1039,6 @@
     state.masterMod4 = (state.masterMod4 % 4) + 1;
     state.masterDeg += 90;
     applyPhysicalRotations();
-    if (state.mode === "encode") runEncode(ioInput.value);
-    if (state.mode === "decode") runDecode(ioInput.value);
   }
 
   // Single Cycle Master Button
@@ -1236,12 +1064,10 @@
     handleKeywordUpdate();
   });
 
-  // Engage Keyed Screen Quadrant Orientations (Step 2)
+  // Engage Keyed Screen Quadrant Orientations
   applyKeyRotorsBtn.addEventListener("click", () => {
     applyKeywordToScreenQuadrants();
     applyPhysicalRotations();
-    if (state.mode === "encode") runEncode(ioInput.value);
-    if (state.mode === "decode") runDecode(ioInput.value);
   });
 
   // Swap Symbols / Characters Toggle
@@ -1249,6 +1075,15 @@
     state.symbolSwapMode = !state.symbolSwapMode;
     gridArenaEl.classList.toggle("symbol-swap-mode", state.symbolSwapMode);
     swapSymbolsBtn.classList.toggle("active", state.symbolSwapMode);
+  });
+
+  // Toggle Square Tap Action: Type into Pad <-> Rotate Quadrant
+  tapActionBtn.addEventListener("click", () => {
+    state.tapMode = state.tapMode === "type" ? "rotate" : "type";
+    const isType = state.tapMode === "type";
+    tapActionBtn.textContent = isType ? "Square Tap: Type into Pad" : "Square Tap: Rotate Quadrant";
+    tapActionBtn.classList.toggle("active", isType);
+    tapActionBtn.classList.toggle("rotate-active", !isType);
   });
 
   // Reset to 1 | 1111 Flat Configuration
@@ -1262,41 +1097,27 @@
     applyPhysicalRotations();
   });
 
-  // Mode Switcher
-  modeBtns.forEach(btn => {
-    btn.addEventListener("click", () => {
-      modeBtns.forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.mode = btn.dataset.mode;
-
-      if (state.mode === "reference") {
-        ioCard.classList.remove("visible");
-      } else if (state.mode === "encode") {
-        ioCard.classList.add("visible");
-        ioInputLabel.textContent = "Plaintext Input";
-        ioOutputLabel.textContent = "RGC36 Ciphertext Output";
-        ioInput.placeholder = "Enter plaintext (1st char sets Master Mod 4)...";
-        runEncode(ioInput.value);
-      } else if (state.mode === "decode") {
-        ioCard.classList.add("visible");
-        ioInputLabel.textContent = "RGC36 Ciphertext Input";
-        ioOutputLabel.textContent = "Recovered Plaintext";
-        ioInput.placeholder = "Paste RGC36 ciphertext with trailing hint...";
-        runDecode(ioInput.value);
-      }
-    });
+  // Scratchpad Mini Controls
+  padSpaceBtn.addEventListener("click", () => insertIntoPad(" "));
+  padBkspBtn.addEventListener("click", () => {
+    const start = tapPadInput.selectionStart ?? tapPadInput.value.length;
+    const end = tapPadInput.selectionEnd ?? tapPadInput.value.length;
+    if (start !== end) {
+      tapPadInput.value = tapPadInput.value.slice(0, start) + tapPadInput.value.slice(end);
+      tapPadInput.selectionStart = tapPadInput.selectionEnd = start;
+    } else if (start > 0) {
+      tapPadInput.value = tapPadInput.value.slice(0, start - 1) + tapPadInput.value.slice(start);
+      tapPadInput.selectionStart = tapPadInput.selectionEnd = start - 1;
+    }
   });
-
-  ioInput.addEventListener("input", () => {
-    if (state.mode === "encode") runEncode(ioInput.value);
-    if (state.mode === "decode") runDecode(ioInput.value);
+  padClearBtn.addEventListener("click", () => {
+    tapPadInput.value = "";
   });
-
-  copyOutputBtn.addEventListener("click", () => {
-    if (!ioOutput.value) return;
-    navigator.clipboard.writeText(ioOutput.value);
-    copyOutputBtn.textContent = "Copied!";
-    setTimeout(() => (copyOutputBtn.textContent = "Copy"), 1200);
+  padCopyBtn.addEventListener("click", () => {
+    if (!tapPadInput.value) return;
+    navigator.clipboard.writeText(tapPadInput.value);
+    padCopyBtn.textContent = "Copied!";
+    setTimeout(() => (padCopyBtn.textContent = "Copy"), 1200);
   });
 
   // ============================================================================
