@@ -157,7 +157,7 @@
     position: relative;
   }
 
-  /* Left Vertical Rail (All Controls Live Here) */
+  /* Left Vertical Rail (Uniform Full-Width LCARS Blocks Matching Top Yellow/Sage Block) */
   .lcars-left-rail {
     flex: 0 0 64px;
     width: 64px;
@@ -168,13 +168,14 @@
   }
 
   .rail-shoulder {
-    flex: 0 0 64px;
+    flex: 0 0 58px;
     background: var(--cap-top);
     transition: background-color 0.25s ease;
   }
 
   .rail-config-block {
     flex: 0 0 42px;
+    width: 100%;
     background: var(--side-top);
     color: var(--pill-text);
     display: flex;
@@ -185,66 +186,62 @@
     letter-spacing: 0.03em;
     cursor: pointer;
     border: none;
+    border-radius: 0;
     font-family: inherit;
     transition: background-color 0.25s ease;
   }
 
   .rail-config-block:active { filter: brightness(1.12); }
 
+  /* Full-width flush LCARS blocks matching the 4|1132 / 3|1111 block above them */
   .rail-controls-column {
-    flex: 1 1 auto;
-    min-height: 0;
-    background: var(--side-main);
-    padding: 6px 6px;
+    flex: 0 0 auto;
+    width: 100%;
+    background: transparent;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     gap: 4px;
-    transition: background-color 0.25s ease;
   }
 
   .rail-btn {
-    flex: 1 1 0;
-    max-height: 34px;
+    flex: 0 0 38px;
+    height: 38px;
     width: 100%;
-    background: rgba(8, 22, 33, 0.55);
-    border: 1px solid rgba(77, 181, 191, 0.22);
-    border-radius: 3px;
+    background: var(--side-main);
+    border: none;
+    border-radius: 0;
     color: var(--accent-primary);
     font-family: inherit;
-    font-size: 0.78rem;
+    font-size: 0.85rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
 
   .rail-btn:active {
-    transform: scale(0.95);
-    background: var(--accent-primary);
-    color: var(--pill-text);
+    filter: brightness(1.25);
   }
 
   .rail-btn.active {
     background: var(--accent-primary);
     color: var(--pill-text);
-    border-color: var(--accent-primary);
   }
 
   .rail-btn.warn-active {
     background: var(--accent-highlight);
     color: var(--pill-text);
-    border-color: var(--accent-highlight);
   }
 
   .rail-footer-elbow {
-    flex: 0 0 38px;
+    flex: 1 1 auto;
+    min-height: 28px;
     background: var(--cap-bottom);
     border-bottom-left-radius: 34px;
-    margin-top: 2px;
     transition: background-color 0.25s ease;
   }
 
@@ -838,7 +835,7 @@
       <div class="inner-curve-top"></div>
       <div class="inner-curve-bot"></div>
 
-      <!-- Left Control Rail (All Buttons Off the Left) -->
+      <!-- Left Control Rail: Flush Full-Width Blocks Matching the Top 1|1111 Block -->
       <nav class="lcars-left-rail">
         <div class="rail-shoulder"></div>
         <button class="rail-config-block" id="rail-rotor-readout" title="Rotate Master CW">1|1111</button>
@@ -1098,7 +1095,7 @@
     subDeg: [0, 0, 0, 0],
     symbolSwapMode: false,
     tapMode: "type",
-    taiStripMode: "mod10" // Default matches reference (1..0, 1..0, 1..6) and toggles cleanly to Mod 4
+    taiStripMode: "mod10"
   };
 
   const themeOverlay = document.getElementById("theme-overlay");
