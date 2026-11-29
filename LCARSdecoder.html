@@ -157,7 +157,7 @@
     position: relative;
   }
 
-  /* Left Vertical Rail (Uniform Full-Width LCARS Blocks Matching Top Yellow/Sage Block) */
+  /* Left Vertical Rail (Uniform Full-Width LCARS Blocks) */
   .lcars-left-rail {
     flex: 0 0 64px;
     width: 64px;
@@ -193,7 +193,6 @@
 
   .rail-config-block:active { filter: brightness(1.12); }
 
-  /* Full-width flush LCARS blocks matching the 4|1132 / 3|1111 block above them */
   .rail-controls-column {
     flex: 0 0 auto;
     width: 100%;
@@ -245,7 +244,7 @@
     transition: background-color 0.25s ease;
   }
 
-  /* Swept Inner Corner Connectors (Top-Left & Bottom-Left Curves) */
+  /* Swept Inner Corner Connectors */
   .inner-curve-top {
     position: absolute;
     top: 0;
@@ -472,7 +471,7 @@
   }
 
   /* =========================================================================
-     3. MECHANICAL 6×6 RGC36 GRID & CONFIG FOOTER
+     3. MECHANICAL 6×6 RGC36 GRID & DISTINCT SLASHED-ZERO (0 vs O) STYLING
      ========================================================================= */
   .master-outer-rim {
     position: relative;
@@ -587,6 +586,24 @@
     line-height: 1;
   }
 
+  /* Unmistakable Slashed-Zero Rendering for Digit '0' (vs Letter 'O') */
+  .zero-glyph,
+  .ref-tr.is-zero {
+    font-family: "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace !important;
+    font-variant-numeric: slashed-zero !important;
+    font-feature-settings: "zero" 1 !important;
+  }
+
+  .gimbal-glyph.zero-glyph {
+    font-size: clamp(0.84rem, 2.65vmin, 2.15rem);
+    color: var(--accent-primary);
+  }
+
+  .tai-chip .c-char.zero-glyph {
+    font-size: 0.66rem;
+    color: var(--accent-primary);
+  }
+
   .master-carrier {
     position: absolute;
     inset: 0;
@@ -624,7 +641,7 @@
     color: #ffffff;
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
     line-height: 1;
-    transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, color 0.15s ease;
     will-change: transform;
   }
 
@@ -659,6 +676,8 @@
     padding: 8px 46px 8px 12px;
     color: var(--accent-primary);
     font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
+    font-variant-numeric: slashed-zero;
+    font-feature-settings: "zero" 1;
     font-size: 0.96rem;
     font-weight: 600;
     letter-spacing: 0.06em;
@@ -835,7 +854,7 @@
       <div class="inner-curve-top"></div>
       <div class="inner-curve-bot"></div>
 
-      <!-- Left Control Rail: Flush Full-Width Blocks Matching the Top 1|1111 Block -->
+      <!-- Left Control Rail -->
       <nav class="lcars-left-rail">
         <div class="rail-shoulder"></div>
         <button class="rail-config-block" id="rail-rotor-readout" title="Rotate Master CW">1|1111</button>
@@ -1301,6 +1320,7 @@
         const taiNum = idx + 1;
         const taiStr = String(taiNum).padStart(2, "0");
         const stdChar = STD_ALPHABET[idx];
+        const isZeroRef = stdChar === "0";
         const staticMod4 = getMod4(taiNum);
         const staticMod10 = getMod10Display(taiNum);
         const staticSym = STATIC_SYMBOLS[idx];
@@ -1314,7 +1334,7 @@
 
         cell.innerHTML = `
           <span class="ref-tl">${taiStr}</span>
-          <span class="ref-tr">${stdChar}</span>
+          <span class="ref-tr${isZeroRef ? " is-zero" : ""}">${stdChar}</span>
           <span class="ref-bl">${staticMod4}</span>
           <span class="ref-bm">${staticSym}</span>
           <span class="ref-br">${staticMod10}</span>
@@ -1356,7 +1376,9 @@
           glyph.className = "gimbal-glyph";
           glyph.dataset.idx = idx;
           glyph.dataset.quad = q;
-          glyph.textContent = STD_ALPHABET[idx];
+          const ch = STD_ALPHABET[idx];
+          glyph.textContent = ch;
+          glyph.classList.toggle("zero-glyph", ch === "0");
 
           slot.appendChild(glyph);
           quadCarrierEls[q].appendChild(slot);
@@ -1386,7 +1408,9 @@
     const glyphs = masterCarrierEl.querySelectorAll(".gimbal-glyph");
     glyphs.forEach(g => {
       const idx = Number(g.dataset.idx);
-      g.textContent = state.keyedAlphabet[idx];
+      const ch = state.keyedAlphabet[idx];
+      g.textContent = ch;
+      g.classList.toggle("zero-glyph", ch === "0");
     });
   }
 
@@ -1427,7 +1451,8 @@
       const tai = getTAI(ch);
       const val = isMod4 ? getMod4(tai) : getMod10Display(tai);
       const valClass = isMod4 ? "mod4-val" : "mod10-val";
-      chip.innerHTML = `<div class="c-char">${ch}</div><div class="c-idx ${valClass}">${val}</div>`;
+      const zeroClass = ch === "0" ? " zero-glyph" : "";
+      chip.innerHTML = `<div class="c-char${zeroClass}">${ch}</div><div class="c-idx ${valClass}">${val}</div>`;
       taiStripEl.appendChild(chip);
     });
   }
