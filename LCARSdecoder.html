@@ -380,7 +380,7 @@
   }
 
   /* =========================================================================
-     1. ROUNDED KEYWORD INPUT BOX (Matches Reference)
+     1. ROUNDED KEYWORD INPUT BOX
      ========================================================================= */
   .keyword-box-wrap {
     flex: 0 0 auto;
@@ -417,32 +417,41 @@
   }
 
   /* =========================================================================
-     2. FULL 36-CHARACTER KEYED ALPHABET MATRIX (3 × 12)
+     2. FULL 36-CHARACTER KEYED ALPHABET MATRIX (3 × 12) — TAPPABLE MOD 10 / MOD 4
      ========================================================================= */
   .tai-strip-wrap {
     flex: 0 0 auto;
     width: 100%;
     cursor: pointer;
+    touch-action: manipulation;
+    position: relative;
+    z-index: 5;
+  }
+
+  .tai-strip-wrap:active {
+    transform: scale(0.992);
   }
 
   .tai-strip {
     display: grid;
     grid-template-columns: repeat(12, 1fr);
     gap: 3px;
+    pointer-events: none;
   }
 
   .tai-chip {
-    background: rgba(5, 13, 20, 0.78);
-    border: 1px solid rgba(77, 181, 191, 0.22);
+    background: rgba(5, 13, 20, 0.82);
+    border: 1px solid rgba(77, 181, 191, 0.24);
     border-radius: 3px;
     padding: 2px 0;
     text-align: center;
     line-height: 1.08;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
   }
 
   .tai-chip.key-driver {
-    border-color: rgba(245, 158, 45, 0.75);
-    background: rgba(245, 158, 45, 0.08);
+    border-color: rgba(245, 158, 45, 0.82);
+    background: rgba(245, 158, 45, 0.09);
   }
 
   .tai-chip .c-char {
@@ -453,14 +462,16 @@
 
   .tai-chip .c-idx {
     font-size: 0.62rem;
-    font-weight: 400;
-    color: var(--body-text);
-    opacity: 0.88;
+    font-weight: 700;
+    transition: color 0.16s ease;
   }
 
-  .tai-chip.key-driver .c-idx {
+  .tai-chip .c-idx.mod10-val {
+    color: var(--accent-primary);
+  }
+
+  .tai-chip .c-idx.mod4-val {
     color: var(--accent-highlight);
-    opacity: 1;
   }
 
   /* =========================================================================
@@ -631,7 +642,7 @@
   }
 
   /* =========================================================================
-     4. ROUNDED OUTPUT SCRATCHPAD BOX (Matches Reference)
+     4. ROUNDED OUTPUT SCRATCHPAD BOX
      ========================================================================= */
   .output-box-wrap {
     position: relative;
@@ -808,7 +819,7 @@
     <div class="top-pill-cap-l" title="Rotate Master CCW" id="top-ccw-cap"></div>
     <div class="top-pill-mid" id="top-mid-bar">
       <span id="top-status-left">MOD 1 · 0° · HINT A</span>
-      <span id="top-status-right">STANDARD TAI</span>
+      <span id="top-status-right">TAI MOD 10</span>
     </div>
     <div class="top-pill-cap-r" title="Cycle Theme" id="top-theme-cap"></div>
   </header>
@@ -863,12 +874,12 @@
             <input type="text" class="keyword-input" id="keyword-input" placeholder="KEYWORD" autocomplete="off" spellcheck="false" />
           </div>
 
-          <!-- 2. Full 36-Character Keyed Alphabet Matrix -->
-          <div class="tai-strip-wrap" id="tai-strip-wrap" title="Tap to toggle TAI Mod 4 / Mod 10">
+          <!-- 2. Full 36-Character Keyed Alphabet Matrix (Tap to toggle Mod 10 / Mod 4) -->
+          <div class="tai-strip-wrap" id="tai-strip-wrap" role="button" tabindex="0" aria-label="Toggle TAI Mod 10 and Mod 4">
             <div class="tai-strip" id="tai-strip"></div>
           </div>
 
-          <!-- 3. Mechanical 6x6 Grid (Placed middle in portrait, right in landscape) -->
+          <!-- 3. Mechanical 6x6 Grid -->
           <section class="right-grid-stack">
             <div class="master-outer-rim" id="master-outer-rim">
               <div class="grid-arena" id="grid-arena">
@@ -1087,7 +1098,7 @@
     subDeg: [0, 0, 0, 0],
     symbolSwapMode: false,
     tapMode: "type",
-    taiStripMode: "mod4"
+    taiStripMode: "mod10" // Default matches reference (1..0, 1..0, 1..6) and toggles cleanly to Mod 4
   };
 
   const themeOverlay = document.getElementById("theme-overlay");
@@ -1411,23 +1422,27 @@
     taiStripEl.innerHTML = "";
     const isMod4 = state.taiStripMode === "mod4";
     const cleanLen = state.keyword.replace(/[^A-Z0-9]/gi, "").length;
-    topStatusRight.textContent = `${isMod4 ? "TAI M4" : "TAI M10"}${cleanLen > 0 ? ` · LEN ${cleanLen}` : ""}`;
+    topStatusRight.textContent = `${isMod4 ? "TAI MOD 4" : "TAI MOD 10"}${cleanLen > 0 ? ` · LEN ${cleanLen}` : ""}`;
 
     state.keyedAlphabet.forEach((ch, idx) => {
       const chip = document.createElement("div");
       chip.className = "tai-chip" + (idx < 4 ? " key-driver" : "");
       const tai = getTAI(ch);
       const val = isMod4 ? getMod4(tai) : getMod10Display(tai);
-      chip.innerHTML = `<div class="c-char">${ch}</div><div class="c-idx">${val}</div>`;
+      const valClass = isMod4 ? "mod4-val" : "mod10-val";
+      chip.innerHTML = `<div class="c-char">${ch}</div><div class="c-idx ${valClass}">${val}</div>`;
       taiStripEl.appendChild(chip);
     });
   }
 
-  taiStripWrap.addEventListener("click", () => {
-    state.taiStripMode = state.taiStripMode === "mod4" ? "mod10" : "mod4";
-    playBeep(960, 0.04);
+  function toggleTaiStripMode(e) {
+    if (e) e.stopPropagation();
+    state.taiStripMode = state.taiStripMode === "mod10" ? "mod4" : "mod10";
+    playBeep(state.taiStripMode === "mod4" ? 1040 : 880, 0.045);
     renderTAIStrip();
-  });
+  }
+
+  taiStripWrap.addEventListener("click", toggleTaiStripMode);
 
   function handleKeywordUpdate() {
     state.keyedAlphabet = buildKeyedAlphabet(state.keyword);
