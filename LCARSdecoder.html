@@ -5,27 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<title>RGC36 — LCARS Mechanical Grid Sandbox</title>
+<title>RGC36 — LCARS Cipher Matrix</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=swap');
 
   :root {
-    --bg: #08141e;
-    --viewport-bg: #0b1721;
-    --panel-dark: #102534;
-    --panel-mid: #163246;
-    --cap-top: #42a3ad;
-    --cap-bottom: #3e8c96;
-    --side-top: #96beb5;
-    --side-main: #14354a;
+    --bg: #07141e;
+    --viewport-bg: #07141e;
+    --panel-dark: #102a3c;
+    --panel-mid: #16384f;
+    --cap-top: #45a7b2;
+    --cap-bottom: #14364c;
+    --side-top: #99c2b8;
+    --side-main: #13354a;
     --accent-primary: #4db5bf;
-    --accent-secondary: #8dbbb0;
+    --accent-secondary: #99c2b8;
     --accent-highlight: #f59e2d;
+    --top-pill-bg: #40c8ff;
     --header-text: #65869c;
-    --body-text: #b8d4dc;
+    --body-text: #c2dde4;
     --pill-text: #040a10;
-    --cell-bg: #071119;
-    --cell-border: rgba(77, 181, 191, 0.22);
+    --cell-bg: #061018;
+    --cell-border: rgba(77, 181, 191, 0.24);
+    --box-border: rgba(255, 255, 255, 0.58);
   }
 
   * {
@@ -52,783 +54,376 @@
     transition: background-color 0.25s ease;
   }
 
-  .lcars-shell {
+  /* =========================================================================
+     CLASSIC LCARS SWEPT-ELBOW SHELL
+     ========================================================================= */
+  .lcars-frame {
     position: relative;
     width: 100%;
     height: 100%;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(10px + env(safe-area-inset-bottom, 0px)) 8px;
     display: flex;
     flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Top Rounded Capsule Bar */
+  .top-pill-banner {
+    flex: 0 0 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .top-pill-cap-l {
+    width: 14px;
+    height: 100%;
+    background: var(--top-pill-bg);
+    border-radius: 14px 3px 3px 14px;
+    cursor: pointer;
+  }
+
+  .top-pill-mid {
+    flex: 1;
+    height: 100%;
+    background: var(--top-pill-bg);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    color: var(--pill-text);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+
+  .top-pill-cap-r {
+    width: 14px;
+    height: 100%;
+    background: var(--top-pill-bg);
+    border-radius: 3px 14px 14px 3px;
+    cursor: pointer;
+  }
+
+  /* Main LCARS Swept Elbow Body */
+  .lcars-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  /* Top Horizontal Elbow Header Row */
+  .lcars-elbow-top {
+    flex: 0 0 24px;
+    height: 24px;
+    display: flex;
+    gap: 5px;
+    z-index: 3;
+  }
+
+  .elbow-tl-cap {
+    flex: 0 0 68%;
+    background: var(--cap-top);
+    border-top-left-radius: 34px;
+    transition: background-color 0.25s ease;
+  }
+
+  .elbow-tr-title {
+    flex: 1;
+    background: var(--side-top);
+    color: var(--pill-text);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 10px;
+    cursor: pointer;
+    transition: background-color 0.25s ease;
+  }
+
+  /* Middle Split: Left Rail + Swept-Corner Viewport */
+  .lcars-middle {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    position: relative;
+  }
+
+  /* Left Vertical Rail (All Controls Live Here) */
+  .lcars-left-rail {
+    flex: 0 0 64px;
+    width: 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    z-index: 3;
+  }
+
+  .rail-shoulder {
+    flex: 0 0 64px;
+    background: var(--cap-top);
+    transition: background-color 0.25s ease;
+  }
+
+  .rail-config-block {
+    flex: 0 0 42px;
+    background: var(--side-top);
+    color: var(--pill-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    border: none;
+    font-family: inherit;
+    transition: background-color 0.25s ease;
+  }
+
+  .rail-config-block:active { filter: brightness(1.12); }
+
+  .rail-controls-column {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--side-main);
+    padding: 6px 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    transition: background-color 0.25s ease;
+  }
+
+  .rail-btn {
+    flex: 1 1 0;
+    max-height: 34px;
+    width: 100%;
+    background: rgba(8, 22, 33, 0.55);
+    border: 1px solid rgba(77, 181, 191, 0.22);
+    border-radius: 3px;
+    color: var(--accent-primary);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .rail-btn:active {
+    transform: scale(0.95);
+    background: var(--accent-primary);
+    color: var(--pill-text);
+  }
+
+  .rail-btn.active {
+    background: var(--accent-primary);
+    color: var(--pill-text);
+    border-color: var(--accent-primary);
+  }
+
+  .rail-btn.warn-active {
+    background: var(--accent-highlight);
+    color: var(--pill-text);
+    border-color: var(--accent-highlight);
+  }
+
+  .rail-footer-elbow {
+    flex: 0 0 38px;
+    background: var(--cap-bottom);
+    border-bottom-left-radius: 34px;
+    margin-top: 2px;
+    transition: background-color 0.25s ease;
+  }
+
+  /* Swept Inner Corner Connectors (Top-Left & Bottom-Left Curves) */
+  .inner-curve-top {
+    position: absolute;
+    top: 0;
+    left: 64px;
+    width: 28px;
+    height: 28px;
+    background: var(--cap-top);
+    pointer-events: none;
+    z-index: 1;
+    transition: background-color 0.25s ease;
+  }
+
+  .inner-curve-bot {
+    position: absolute;
+    bottom: 0;
+    left: 64px;
+    width: 28px;
+    height: 28px;
+    background: var(--cap-bottom);
+    pointer-events: none;
+    z-index: 1;
+    transition: background-color 0.25s ease;
+  }
+
+  /* Bottom Horizontal Elbow Bar */
+  .lcars-elbow-bot {
+    flex: 0 0 18px;
+    height: 18px;
+    margin-top: -18px;
+    margin-left: 34px;
+    background: var(--cap-bottom);
+    border-bottom-right-radius: 14px;
+    z-index: 2;
+    pointer-events: none;
+    transition: background-color 0.25s ease;
+  }
+
+  /* =========================================================================
+     MAIN SWEPT-CORNER VIEWPORT CONTENT AREA
+     ========================================================================= */
+  .viewport-canvas {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    margin-bottom: 18px;
+    background: var(--viewport-bg);
+    border-top-left-radius: 26px;
+    border-bottom-left-radius: 26px;
+    padding: 10px 4px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 2;
     overflow: hidden;
   }
 
-  /* =========================================================================
-     MOBILE PORTRAIT C-BRACKET CHROME (< 900px) — Whisper-Thin & Airy
-     ========================================================================= */
-  .mob-top-cap, .mob-bot-cap, .mob-left-rail {
-    display: none;
-  }
-
-  @media (max-width: 899px) {
-    .desk-chrome { display: none !important; }
-
-    /* Ultra-slim 36px top bar respecting safe-area-inset-top */
-    .mob-top-cap {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex: 0 0 calc(36px + env(safe-area-inset-top, 0px));
-      padding: env(safe-area-inset-top, 0px) 10px 0 8px;
-      background: var(--cap-top);
-      z-index: 5;
-      transition: background-color 0.25s ease;
-    }
-
-    .mob-cap-left {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .mob-cap-circle {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.22);
-      border: none;
-      color: var(--pill-text);
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.92rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    .mob-cap-circle:active { transform: scale(0.92); }
-
-    .mob-title-stamp {
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: var(--pill-text);
-    }
-
-    .mob-top-capsule {
-      display: flex;
-      align-items: center;
-      background: var(--panel-mid);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      height: 24px;
-      padding: 0 4px;
-      gap: 2px;
-    }
-
-    .mob-top-capsule button {
-      background: transparent;
-      border: none;
-      color: var(--accent-primary);
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 0.68rem;
-      letter-spacing: 0.05em;
-      padding: 0 7px;
-      height: 18px;
-      border-radius: 999px;
-      cursor: pointer;
-    }
-
-    .mob-top-capsule button.highlight-btn {
-      color: var(--accent-highlight);
-    }
-
-    .mob-middle-row {
-      flex: 1 1 auto;
-      display: flex;
-      min-height: 0;
-      position: relative;
-    }
-
-    /* Slender 50px Left Rail */
-    .mob-left-rail {
-      display: flex;
-      flex-direction: column;
-      flex: 0 0 50px;
-      width: 50px;
-      gap: 2px;
-      padding: 2px 0;
-      background: var(--bg);
-      z-index: 4;
-    }
-
-    .mob-rail-top-block {
-      flex: 0 0 48px;
-      background: var(--side-top);
-      color: var(--pill-text);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      border: none;
-      font-family: inherit;
-      transition: background-color 0.25s ease;
-    }
-
-    .mob-rail-top-block:active { filter: brightness(1.15); }
-    .mob-rail-top-block .lbl { font-size: 0.56rem; font-weight: 700; letter-spacing: 0.08em; opacity: 0.85; }
-    .mob-rail-top-block .val { font-size: 0.96rem; font-weight: 700; line-height: 1; }
-
-    .mob-rail-main-block {
-      flex: 1 1 auto;
-      background: var(--side-main);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 7px 4px;
-      gap: 4px;
-      overflow: hidden;
-      transition: background-color 0.25s ease;
-    }
-
-    .mob-rail-code {
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--accent-primary);
-      letter-spacing: 0.02em;
-      text-align: center;
-    }
-
-    .mob-rail-sub {
-      font-size: 0.58rem;
-      color: var(--body-text);
-      opacity: 0.8;
-      letter-spacing: 0.05em;
-      margin-bottom: 2px;
-    }
-
-    .mob-rail-pill {
-      width: 100%;
-      padding: 5px 0;
-      border-radius: 4px;
-      border: none;
-      background: rgba(0, 0, 0, 0.26);
-      color: var(--accent-primary);
-      font-family: inherit;
-      font-size: 0.68rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-    }
-
-    .mob-rail-pill:active {
-      background: var(--accent-highlight);
-      color: var(--pill-text);
-    }
-
-    /* Ultra-slim 36px bottom dock respecting safe-area-inset-bottom */
-    .mob-bot-cap {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex: 0 0 calc(36px + env(safe-area-inset-bottom, 0px));
-      padding: 0 10px env(safe-area-inset-bottom, 0px) 8px;
-      background: var(--cap-bottom);
-      z-index: 5;
-      transition: background-color 0.25s ease;
-    }
-
-    .mob-bot-dock {
-      display: flex;
-      align-items: center;
-      background: var(--panel-mid);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      height: 24px;
-      padding: 0 4px;
-      gap: 2px;
-    }
-
-    .mob-bot-dock button {
-      background: transparent;
-      border: none;
-      color: var(--body-text);
-      font-family: inherit;
-      font-size: 0.68rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      padding: 0 8px;
-      height: 18px;
-      border-radius: 999px;
-      cursor: pointer;
-    }
-
-    .mob-bot-dock button.active {
-      color: var(--accent-highlight);
-      background: rgba(0, 0, 0, 0.3);
-    }
-
-    /* Curved Viewport Well */
-    .viewport-well {
-      position: relative;
-      flex: 1 1 auto;
-      background: var(--viewport-bg);
-      border-top-left-radius: 18px;
-      border-bottom-left-radius: 18px;
-      overflow: hidden;
-      padding: 8px 10px;
-      display: flex;
-      flex-direction: column;
-      z-index: 3;
-    }
-
-    .mob-top-cap::after, .mob-bot-cap::after {
-      content: "";
-      position: fixed;
-      left: 50px;
-      right: 0;
-      height: 18px;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .mob-top-cap::after { top: calc(36px + env(safe-area-inset-top, 0px)); background: var(--cap-top); }
-    .mob-bot-cap::after { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); background: var(--cap-bottom); }
-  }
-
-  /* =========================================================================
-     DESKTOP & LANDSCAPE LCARS ARCHIVE FRAME (>= 900px)
-     ========================================================================= */
+  /* Desktop Wide Layout Side-by-Side Adaptation */
   @media (min-width: 900px) {
-    .lcars-shell { padding: 12px 16px; }
-
-    .desk-frame {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: grid;
-      grid-template-columns: 148px 1fr 12px;
-      grid-template-rows: 16px 1fr 16px;
+    .lcars-frame {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px 20px;
     }
 
-    .desk-tl-elbow {
-      grid-column: 1 / 3;
-      grid-row: 1 / 2;
-      display: flex;
+    .lcars-left-rail {
+      flex: 0 0 88px;
+      width: 88px;
     }
 
-    .desk-tl-bar {
-      width: 66%;
-      height: 16px;
-      background: var(--cap-top);
-      border-top-left-radius: 36px;
+    .inner-curve-top, .inner-curve-bot {
+      left: 88px;
     }
 
-    .desk-tr-bar {
-      flex: 1;
-      height: 16px;
-      margin-left: 8px;
-      background: var(--accent-secondary);
-      border-top-right-radius: 28px;
-    }
-
-    .desk-left-col {
-      grid-column: 1 / 2;
-      grid-row: 1 / 4;
-      display: flex;
-      flex-direction: column;
-      z-index: 3;
-    }
-
-    .desk-tl-block {
-      height: 150px;
-      background: var(--cap-top);
-      border-top-left-radius: 42px;
-      padding: 24px 10px 10px 10px;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .desk-tl-well {
-      flex: 1;
-      background: var(--viewport-bg);
-      border-radius: 4px;
-      padding: 7px 9px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      text-align: right;
-    }
-
-    .desk-tl-well .p-title {
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: var(--accent-highlight);
-      letter-spacing: 0.06em;
-    }
-
-    .desk-tl-well .p-meta {
-      font-size: 0.62rem;
-      color: var(--body-text);
-      line-height: 1.25;
-      letter-spacing: 0.04em;
-    }
-
-    .desk-theme-strip {
-      margin-top: 3px;
-      height: 24px;
-      background: var(--side-top);
-      color: var(--pill-text);
-      border: none;
-      font-family: inherit;
-      font-size: 0.74rem;
-      font-weight: 700;
-      letter-spacing: 0.07em;
-      padding: 0 8px;
-      text-align: right;
-      cursor: pointer;
-    }
-
-    .desk-theme-strip:hover { filter: brightness(1.15); }
-
-    .desk-serial-readout {
-      padding: 8px 4px 6px 4px;
-      text-align: right;
-      font-size: 1.2rem;
-      font-weight: 700;
-      color: var(--header-text);
-      letter-spacing: 0.04em;
-    }
-
-    .desk-left-fill {
-      flex: 1;
-      background: var(--panel-dark);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding-bottom: 8px;
-    }
-
-    .desk-left-cap-mid {
-      height: 18px;
-      background: var(--panel-mid);
-      padding: 0 8px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      font-size: 0.72rem;
-      font-weight: 700;
-      color: var(--accent-primary);
-      letter-spacing: 0.06em;
-    }
-
-    .desk-left-nodes {
-      padding: 8px 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .desk-node-mini {
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      color: var(--body-text);
-      font-family: inherit;
-      font-size: 0.76rem;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      padding: 5px 8px;
-      border-radius: 4px;
-      text-align: right;
-      cursor: pointer;
-    }
-
-    .desk-node-mini:hover {
-      background: var(--accent-primary);
-      color: var(--pill-text);
-    }
-
-    .desk-bl-block {
-      height: 82px;
-      margin-top: 3px;
-      background: var(--panel-dark);
-      border-bottom-left-radius: 42px;
-      display: flex;
-      align-items: flex-end;
-      justify-content: flex-end;
-      padding: 8px 12px 20px 12px;
-    }
-
-    .desk-bl-tag {
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: var(--accent-secondary);
-      letter-spacing: 0.08em;
-    }
-
-    .desk-right-edge {
-      grid-column: 3 / 4;
-      grid-row: 1 / 4;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .desk-right-top {
-      height: 36%;
-      background: var(--accent-secondary);
-      border-top-right-radius: 28px;
-    }
-
-    .desk-right-bot {
-      flex: 1;
-      background: var(--cap-bottom);
-      border-bottom-right-radius: 28px;
-    }
-
-    .desk-bot-bar-row {
-      grid-column: 1 / 3;
-      grid-row: 3 / 4;
-      display: flex;
-    }
-
-    .desk-bl-bar {
-      width: 62%;
-      height: 16px;
-      background: var(--panel-dark);
-      border-bottom-left-radius: 36px;
-    }
-
-    .desk-br-bar {
-      flex: 1;
-      height: 16px;
-      margin-left: 8px;
-      background: var(--cap-bottom);
-      border-bottom-right-radius: 28px;
-    }
-
-    .viewport-well {
-      grid-column: 2 / 3;
-      grid-row: 2 / 3;
-      position: relative;
-      background: var(--viewport-bg);
-      border-top-left-radius: 24px;
-      border-bottom-left-radius: 24px;
-      padding: 14px 18px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-  }
-
-  /* =========================================================================
-     RGC36 WORKSPACE — LIGHT, OPEN & UNINTRUSIVE CONTROLS
-     ========================================================================= */
-  .rgc-workspace {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
-
-  @media (min-width: 900px) {
-    .rgc-workspace {
+    .viewport-canvas {
       flex-direction: row;
       align-items: stretch;
       gap: 20px;
+      padding: 16px 16px 16px 22px;
     }
 
-    .grid-stage {
+    .left-data-stack {
+      flex: 0 0 380px;
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .right-grid-stack {
       flex: 1 1 auto;
       display: flex;
       align-items: center;
       justify-content: center;
       min-width: 0;
-      min-height: 0;
     }
 
     .grid-arena {
-      width: min(calc(100dvh - 104px), calc(100vw - 565px));
-      height: min(calc(100dvh - 104px), calc(100vw - 565px));
+      width: min(calc(100dvh - 135px), calc(100vw - 560px));
+      height: min(calc(100dvh - 135px), calc(100vw - 560px));
     }
 
-    .control-sidebar {
-      flex: 0 0 350px;
-      width: 350px;
-      overflow-y: auto;
-      padding-right: 4px;
+    .output-box {
+      flex: 1 1 auto;
+      height: auto;
     }
   }
 
+  /* Mobile Portrait Vertical Stack */
   @media (max-width: 899px) {
-    .desk-only-card { display: none !important; }
-
-    .control-sidebar {
-      order: 1;
-      flex: 0 0 auto;
-      width: 100%;
-      gap: 6px;
+    .left-data-stack {
+      display: contents;
     }
 
-    .grid-stage {
-      order: 2;
-      flex: 1 1 auto;
-      min-height: 0;
-      width: 100%;
+    .right-grid-stack {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: center;
-    }
-
-    .master-outer-rim {
-      padding: 6px 6px 16px 6px;
-      border-radius: 14px;
+      width: 100%;
     }
 
     .grid-arena {
-      width: min(calc(100vw - 84px), calc(100dvh - 235px));
-      height: min(calc(100vw - 84px), calc(100dvh - 235px));
+      width: min(calc(100vw - 96px), calc(100dvh - 375px));
+      height: min(calc(100vw - 96px), calc(100dvh - 375px));
     }
   }
 
-  .viewport-well.mobile-data-mode .grid-stage { display: none !important; }
-  .viewport-well.mobile-data-mode .desk-only-card { display: block !important; }
-
-  .control-sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  /* =========================================================================
+     1. ROUNDED KEYWORD INPUT BOX (Matches Reference)
+     ========================================================================= */
+  .keyword-box-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 340px;
   }
 
-  .control-sidebar::-webkit-scrollbar { width: 3px; }
-  .control-sidebar::-webkit-scrollbar-thumb {
-    background: rgba(77, 181, 191, 0.35);
-    border-radius: 4px;
-  }
-
-  /* Featherweight, Borderless LCARS Sections (No Heavy Boxes!) */
-  .lcars-section {
-    background: transparent;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    padding: 2px 0 8px 0;
-  }
-
-  .lcars-section:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
-  }
-
-  @media (max-width: 899px) {
-    .lcars-section {
-      padding: 0 0 5px 0;
-    }
-  }
-
-  .brand-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .brand-title {
-    font-size: 1.35rem;
+  .keyword-input {
+    width: 100%;
+    height: 36px;
+    background: rgba(4, 11, 17, 0.72);
+    border: 1.2px solid var(--box-border);
+    border-radius: 10px;
+    padding: 0 14px;
+    color: #ffffff;
+    font-family: 'Antonio', sans-serif;
+    font-size: 0.92rem;
     font-weight: 400;
     letter-spacing: 0.08em;
-    color: var(--header-text);
-    line-height: 1;
-  }
-
-  .rotor-pill-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .rotor-badge {
-    font-size: 0.85rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: rgba(77, 181, 191, 0.16);
-    border: 1px solid rgba(77, 181, 191, 0.4);
-    color: var(--accent-primary);
-    white-space: nowrap;
-  }
-
-  .theme-pill-btn {
-    font-family: inherit;
-    font-size: 0.76rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    padding: 3px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--accent-highlight);
-    background: rgba(245, 158, 45, 0.15);
-    color: var(--accent-highlight);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .theme-pill-btn:active { transform: scale(0.95); }
-
-  .field-label {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: var(--header-text);
-    margin-bottom: 4px;
-  }
-
-  .field-label span.highlight {
-    color: var(--accent-highlight);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .keyword-row {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-
-  input[type="text"], textarea {
-    width: 100%;
-    background: rgba(5, 12, 18, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 6px;
-    color: #ffffff;
-    font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
-    font-size: 0.8rem;
-    padding: 5px 9px;
     outline: none;
     user-select: text;
     -webkit-user-select: text;
-    transition: border-color 0.2s;
+    transition: border-color 0.2s ease;
   }
 
-  input[type="text"]:focus, textarea:focus {
+  .keyword-input::placeholder {
+    color: var(--accent-secondary);
+    opacity: 0.85;
+  }
+
+  .keyword-input:focus {
     border-color: var(--accent-primary);
   }
 
-  textarea {
-    resize: none;
-    height: 44px;
-    line-height: 1.3;
-  }
-
-  .btn-lcars-pill {
+  /* =========================================================================
+     2. FULL 36-CHARACTER KEYED ALPHABET MATRIX (3 × 12)
+     ========================================================================= */
+  .tai-strip-wrap {
     flex: 0 0 auto;
-    background: rgba(77, 181, 191, 0.18);
-    border: 1px solid var(--accent-primary);
-    color: var(--accent-primary);
-    border-radius: 999px;
-    height: 29px;
-    padding: 0 11px;
-    font-family: inherit;
-    font-size: 0.74rem;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    width: 100%;
     cursor: pointer;
-    white-space: nowrap;
   }
-
-  .btn-lcars-pill:active { transform: scale(0.96); }
-
-  /* Light, Low-Profile Pill Controls (Subtle Tinted Fills Instead of Heavy Blocks) */
-  .utility-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 5px;
-  }
-
-  .btn-toggle {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: var(--body-text);
-    border-radius: 4px 12px 12px 4px;
-    padding: 5px 8px;
-    font-family: inherit;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    cursor: pointer;
-    text-align: left;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    transition: all 0.15s ease;
-  }
-
-  .btn-toggle::after {
-    content: "";
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.25);
-    flex-shrink: 0;
-  }
-
-  .btn-toggle.full-span { grid-column: 1 / -1; }
-  .btn-toggle:active { transform: scale(0.97); }
-
-  .btn-toggle.accent-cyan {
-    background: rgba(77, 181, 191, 0.14);
-    border-color: rgba(77, 181, 191, 0.38);
-    color: var(--accent-primary);
-  }
-  .btn-toggle.accent-cyan::after { background: var(--accent-primary); }
-
-  .btn-toggle.active {
-    background: rgba(77, 181, 191, 0.22);
-    border-color: var(--accent-primary);
-    color: #ffffff;
-  }
-  .btn-toggle.active::after { background: var(--accent-highlight); }
-
-  .btn-toggle.rotate-active {
-    background: rgba(245, 158, 45, 0.2);
-    border-color: var(--accent-highlight);
-    color: var(--accent-highlight);
-  }
-  .btn-toggle.rotate-active::after { background: var(--accent-highlight); }
-
-  .pad-actions {
-    display: flex;
-    gap: 4px;
-  }
-
-  .btn-mini {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: var(--accent-primary);
-    padding: 1px 7px;
-    font-family: inherit;
-    font-size: 0.65rem;
-    border-radius: 999px;
-    cursor: pointer;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .btn-mini:active { transform: scale(0.94); }
-
-  .tai-card { cursor: pointer; }
 
   .tai-strip {
     display: grid;
@@ -837,47 +432,50 @@
   }
 
   .tai-chip {
-    background: rgba(5, 12, 18, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(5, 13, 20, 0.78);
+    border: 1px solid rgba(77, 181, 191, 0.22);
     border-radius: 3px;
-    padding: 2px 1px;
+    padding: 2px 0;
     text-align: center;
-    line-height: 1.05;
+    line-height: 1.08;
   }
 
   .tai-chip.key-driver {
-    border-color: rgba(245, 158, 45, 0.55);
-    background: rgba(245, 158, 45, 0.1);
+    border-color: rgba(245, 158, 45, 0.75);
+    background: rgba(245, 158, 45, 0.08);
   }
 
   .tai-chip .c-char {
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     font-weight: 700;
     color: #ffffff;
   }
 
   .tai-chip .c-idx {
-    font-size: 0.58rem;
-    font-weight: 700;
+    font-size: 0.62rem;
+    font-weight: 400;
+    color: var(--body-text);
+    opacity: 0.88;
   }
 
-  .tai-chip .c-idx.mod4-val { color: var(--accent-highlight); }
-  .tai-chip .c-idx.mod10-val { color: var(--accent-primary); }
+  .tai-chip.key-driver .c-idx {
+    color: var(--accent-highlight);
+    opacity: 1;
+  }
 
   /* =========================================================================
-     LCARS DUAL-LAYER MECHANICAL RGC36 GRID — Sleek Rim & Crisp Cells
+     3. MECHANICAL 6×6 RGC36 GRID & CONFIG FOOTER
      ========================================================================= */
   .master-outer-rim {
     position: relative;
-    padding: 10px 10px 18px 10px;
-    border-radius: 16px;
-    background: rgba(16, 37, 52, 0.35);
-    border: 1.5px solid rgba(77, 181, 191, 0.38);
+    padding: 8px 8px 18px 8px;
+    border-radius: 12px;
+    background: rgba(16, 42, 60, 0.42);
+    border: 1px solid rgba(77, 181, 191, 0.25);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: border-color 0.25s ease;
   }
 
   .rim-hint-bottom {
@@ -885,7 +483,7 @@
     left: 50%;
     bottom: 2px;
     transform: translateX(-50%);
-    font-size: 0.64rem;
+    font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -905,7 +503,7 @@
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     grid-template-rows: repeat(6, 1fr);
-    gap: 3px;
+    gap: 2.5px;
     z-index: 1;
   }
 
@@ -913,13 +511,13 @@
     position: relative;
     background: var(--cell-bg);
     border: 1px solid var(--cell-border);
-    border-radius: 5px;
+    border-radius: 4px;
     overflow: hidden;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
 
-  .static-cell[data-c="2"] { border-right: 1.5px solid rgba(141, 187, 176, 0.55); }
-  .static-cell[data-r="2"] { border-bottom: 1.5px solid rgba(141, 187, 176, 0.55); }
+  .static-cell[data-c="2"] { border-right: 1.5px solid rgba(153, 194, 184, 0.45); }
+  .static-cell[data-r="2"] { border-bottom: 1.5px solid rgba(153, 194, 184, 0.45); }
 
   .static-cell.cell-flash {
     background: rgba(77, 181, 191, 0.35);
@@ -930,10 +528,10 @@
     position: absolute;
     top: 2px;
     left: 3px;
-    font-size: clamp(0.48rem, 1.15vmin, 0.84rem);
+    font-size: clamp(0.46rem, 1.1vmin, 0.82rem);
     font-weight: 700;
     color: var(--accent-primary);
-    opacity: 0.85;
+    opacity: 0.82;
     line-height: 1;
   }
 
@@ -941,10 +539,10 @@
     position: absolute;
     top: 2px;
     right: 3px;
-    font-size: clamp(0.48rem, 1.15vmin, 0.84rem);
+    font-size: clamp(0.46rem, 1.1vmin, 0.82rem);
     font-weight: 700;
     color: var(--accent-secondary);
-    opacity: 0.85;
+    opacity: 0.82;
     line-height: 1;
   }
 
@@ -952,10 +550,10 @@
     position: absolute;
     bottom: 2px;
     left: 3px;
-    font-size: clamp(0.48rem, 1.15vmin, 0.84rem);
+    font-size: clamp(0.46rem, 1.1vmin, 0.82rem);
     font-weight: 700;
     color: var(--accent-highlight);
-    opacity: 0.85;
+    opacity: 0.82;
     line-height: 1;
   }
 
@@ -964,9 +562,9 @@
     bottom: 2px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: clamp(0.54rem, 1.3vmin, 0.94rem);
+    font-size: clamp(0.52rem, 1.25vmin, 0.9rem);
     font-weight: 700;
-    color: rgba(255, 255, 255, 0.72);
+    color: rgba(255, 255, 255, 0.65);
     line-height: 1;
     transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -975,7 +573,7 @@
     position: absolute;
     bottom: 2px;
     right: 3px;
-    font-size: clamp(0.48rem, 1.15vmin, 0.84rem);
+    font-size: clamp(0.46rem, 1.1vmin, 0.82rem);
     font-weight: 700;
     color: var(--header-text);
     line-height: 1;
@@ -987,10 +585,10 @@
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     grid-template-rows: repeat(2, 1fr);
-    gap: 3px;
+    gap: 2.5px;
     z-index: 2;
     pointer-events: none;
-    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
 
@@ -1000,8 +598,8 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(3, 1fr);
-    gap: 3px;
-    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    gap: 2.5px;
+    transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
 
@@ -1013,12 +611,12 @@
   }
 
   .gimbal-glyph {
-    font-size: clamp(0.95rem, 3.1vmin, 2.5rem);
+    font-size: clamp(0.92rem, 3.0vmin, 2.4rem);
     font-weight: 700;
     color: #ffffff;
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
     line-height: 1;
-    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
     will-change: transform;
   }
 
@@ -1028,8 +626,75 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    font-size: clamp(0.95rem, 2.9vmin, 2.3rem);
+    font-size: clamp(0.92rem, 2.8vmin, 2.2rem);
     color: var(--accent-highlight);
+  }
+
+  /* =========================================================================
+     4. ROUNDED OUTPUT SCRATCHPAD BOX (Matches Reference)
+     ========================================================================= */
+  .output-box-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 64px;
+    max-height: 112px;
+    width: 100%;
+    display: flex;
+  }
+
+  .output-box {
+    width: 100%;
+    height: 100%;
+    background: rgba(4, 11, 17, 0.72);
+    border: 1.2px solid var(--box-border);
+    border-radius: 12px;
+    padding: 8px 46px 8px 12px;
+    color: var(--accent-primary);
+    font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
+    font-size: 0.96rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.32;
+    resize: none;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .output-box::placeholder {
+    color: rgba(77, 181, 191, 0.42);
+    font-family: 'Antonio', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+  }
+
+  .pad-floating-tools {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 3px;
+  }
+
+  .pad-mini-btn {
+    background: rgba(16, 42, 60, 0.75);
+    border: 1px solid rgba(77, 181, 191, 0.32);
+    border-radius: 5px;
+    color: var(--accent-secondary);
+    font-family: inherit;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    cursor: pointer;
+  }
+
+  .pad-mini-btn:active {
+    background: var(--accent-primary);
+    color: var(--pill-text);
   }
 
   /* =========================================================================
@@ -1058,17 +723,30 @@
   }
 
   .theme-header-title {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     font-weight: 700;
     color: var(--header-text);
     letter-spacing: 0.06em;
+  }
+
+  .close-pill-btn {
+    background: rgba(77, 181, 191, 0.2);
+    border: 1px solid var(--accent-primary);
+    color: var(--accent-primary);
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    cursor: pointer;
   }
 
   .theme-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-width: 600px;
+    max-width: 560px;
     width: 100%;
     margin: 0 auto;
   }
@@ -1083,12 +761,10 @@
     cursor: pointer;
   }
 
-  .theme-card:active { transform: scale(0.98); }
-
   .theme-swatches {
     display: flex;
-    width: 52px;
-    height: 34px;
+    width: 50px;
+    height: 32px;
     border-radius: 4px;
     overflow: hidden;
     flex-shrink: 0;
@@ -1103,14 +779,14 @@
   }
 
   .theme-info .t-name {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 700;
     color: #ffffff;
     letter-spacing: 0.05em;
   }
 
   .theme-info .t-desc {
-    font-size: 0.66rem;
+    font-size: 0.64rem;
     letter-spacing: 0.07em;
     opacity: 0.85;
   }
@@ -1118,7 +794,7 @@
   .theme-active-badge {
     padding: 3px 10px;
     border-radius: 999px;
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 700;
     letter-spacing: 0.08em;
   }
@@ -1126,98 +802,74 @@
 </head>
 <body>
 
-<div class="lcars-shell">
-  <!-- MOBILE TOP C-BRACKET CAP -->
-  <header class="mob-top-cap">
-    <div class="mob-cap-left">
-      <button class="mob-cap-circle" id="mob-prev-btn" title="Rotate Master CCW">‹</button>
-      <span class="mob-title-stamp">RGC36 SANDBOX</span>
+<div class="lcars-frame">
+  <!-- TOP ROUNDED CAPSULE BANNER -->
+  <header class="top-pill-banner" id="top-pill-banner">
+    <div class="top-pill-cap-l" title="Rotate Master CCW" id="top-ccw-cap"></div>
+    <div class="top-pill-mid" id="top-mid-bar">
+      <span id="top-status-left">MOD 1 · 0° · HINT A</span>
+      <span id="top-status-right">STANDARD TAI</span>
     </div>
-    <div class="mob-top-capsule">
-      <button id="mob-rot-btn">ROTATE</button>
-      <button id="mob-key-btn">KEY M4</button>
-      <button class="highlight-btn" id="mob-theme-dots">•••</button>
-    </div>
+    <div class="top-pill-cap-r" title="Cycle Theme" id="top-theme-cap"></div>
   </header>
 
-  <!-- MOBILE MIDDLE WRAPPER -->
-  <div class="mob-middle-row">
-    <nav class="mob-left-rail">
-      <button class="mob-rail-top-block" id="mob-rail-theme-btn">
-        <span class="lbl">THEME</span>
-        <span class="val" id="mob-theme-code">T1</span>
-      </button>
-      <div class="mob-rail-main-block">
-        <div class="mob-rail-code" id="mob-rail-rotor">1|1111</div>
-        <div class="mob-rail-sub" id="mob-rail-hint">HINT A</div>
-        <button class="mob-rail-pill" id="mob-rail-q1">Q1</button>
-        <button class="mob-rail-pill" id="mob-rail-q2">Q2</button>
-        <button class="mob-rail-pill" id="mob-rail-q3">Q3</button>
-        <button class="mob-rail-pill" id="mob-rail-q4">Q4</button>
-      </div>
-    </nav>
+  <!-- LCARS SWEPT-ELBOW CONTAINER -->
+  <div class="lcars-body">
+    <!-- Top Elbow Bar + RGC36 Header -->
+    <div class="lcars-elbow-top">
+      <div class="elbow-tl-cap"></div>
+      <div class="elbow-tr-title" id="header-theme-trigger" title="Open Theme Matrix">RGC36</div>
+    </div>
 
-    <!-- UNIFIED LCARS FRAME -->
-    <div class="desk-frame" style="flex:1; min-width:0; min-height:0;">
-      <!-- Desktop Chrome -->
-      <div class="desk-chrome desk-tl-elbow">
-        <div class="desk-tl-bar"></div>
-        <div class="desk-tr-bar"></div>
-      </div>
+    <!-- Middle Split: Left Control Rail + Swept Viewport -->
+    <div class="lcars-middle">
+      <!-- Swept Inner Curve Connectors -->
+      <div class="inner-curve-top"></div>
+      <div class="inner-curve-bot"></div>
 
-      <aside class="desk-chrome desk-left-col">
-        <div class="desk-tl-block">
-          <div class="desk-tl-well">
-            <div class="p-title">RGC36 ENGINE</div>
-            <div class="p-meta">
-              6×6 POLYALPHABETIC<br/>
-              4×3×3 ROTOR MATRIX<br/>
-              BASE-36 TAI INDEX<br/>
-              GIMBALED CARRIER
-            </div>
-          </div>
+      <!-- Left Control Rail (All Buttons Off the Left) -->
+      <nav class="lcars-left-rail">
+        <div class="rail-shoulder"></div>
+        <button class="rail-config-block" id="rail-rotor-readout" title="Rotate Master CW">1|1111</button>
+        <div class="rail-controls-column">
+          <button class="rail-btn" id="btn-master-rot" title="Rotate Master Grid CW">M · ROT</button>
+          <button class="rail-btn" id="btn-key-m4" title="Engage Keyword M4 Rotors">KEY M4</button>
+          <button class="rail-btn" id="btn-q1" title="Rotate Quadrant 1 (TL)">Q1</button>
+          <button class="rail-btn" id="btn-q2" title="Rotate Quadrant 2 (TR)">Q2</button>
+          <button class="rail-btn" id="btn-q3" title="Rotate Quadrant 3 (BL)">Q3</button>
+          <button class="rail-btn" id="btn-q4" title="Rotate Quadrant 4 (BR)">Q4</button>
+          <button class="rail-btn" id="btn-symbols" title="Swap Static Symbols">SYM</button>
+          <button class="rail-btn active" id="btn-tap-mode" title="Toggle Tap: Type vs Rotate">TYPE</button>
+          <button class="rail-btn" id="btn-reset" title="Reset 1 | 1111">RST</button>
         </div>
-        <button class="desk-theme-strip" id="desk-theme-strip">THEME // DEEP NAVY</button>
-        <div class="desk-serial-readout" id="desk-serial-code">1 | 1111</div>
-        <div class="desk-left-fill">
-          <div class="desk-left-cap-mid" id="desk-hint-bar">MOD 1 · HINT A</div>
-          <div class="desk-left-nodes">
-            <button class="desk-node-mini" id="desk-q1-btn">ROTATE Q1 (TL)</button>
-            <button class="desk-node-mini" id="desk-q2-btn">ROTATE Q2 (TR)</button>
-            <button class="desk-node-mini" id="desk-q3-btn">ROTATE Q3 (BL)</button>
-            <button class="desk-node-mini" id="desk-q4-btn">ROTATE Q4 (BR)</button>
-          </div>
-        </div>
-        <div class="desk-bl-block">
-          <span class="desk-bl-tag">RGC36-LCARS</span>
-        </div>
-      </aside>
+        <div class="rail-footer-elbow"></div>
+      </nav>
 
-      <div class="desk-chrome desk-right-edge">
-        <div class="desk-right-top"></div>
-        <div class="desk-right-bot"></div>
-      </div>
-
-      <div class="desk-chrome desk-bot-bar-row">
-        <div class="desk-bl-bar"></div>
-        <div class="desk-br-bar"></div>
-      </div>
-
-      <!-- SHARED MAIN VIEWPORT WELL -->
-      <main class="viewport-well" id="viewport-well">
+      <!-- Main Swept-Corner Viewport -->
+      <main class="viewport-canvas">
         <!-- IN-LCARS CHROMATIC THEME MATRIX OVERLAY -->
         <div class="theme-overlay" id="theme-overlay">
           <div class="theme-header-row">
             <div class="theme-header-title">LCARS CHROMATIC MATRIX</div>
-            <button class="btn-lcars-pill" id="close-theme-btn">CLOSE</button>
+            <button class="close-pill-btn" id="close-theme-btn">CLOSE</button>
           </div>
           <div class="theme-list" id="theme-list"></div>
         </div>
 
-        <!-- RGC36 APPLICATION WORKSPACE -->
-        <div class="rgc-workspace">
-          <!-- LEFT (Desktop) / BOTTOM (Mobile): Mechanical Dual-Layer Grid -->
-          <section class="grid-stage">
+        <!-- Keyword + Keyed Alphabet + Output Pad Stack -->
+        <div class="left-data-stack">
+          <!-- 1. Rounded Keyword Box -->
+          <div class="keyword-box-wrap">
+            <input type="text" class="keyword-input" id="keyword-input" placeholder="KEYWORD" autocomplete="off" spellcheck="false" />
+          </div>
+
+          <!-- 2. Full 36-Character Keyed Alphabet Matrix -->
+          <div class="tai-strip-wrap" id="tai-strip-wrap" title="Tap to toggle TAI Mod 4 / Mod 10">
+            <div class="tai-strip" id="tai-strip"></div>
+          </div>
+
+          <!-- 3. Mechanical 6x6 Grid (Placed middle in portrait, right in landscape) -->
+          <section class="right-grid-stack">
             <div class="master-outer-rim" id="master-outer-rim">
               <div class="grid-arena" id="grid-arena">
                 <div class="static-bed" id="static-bed"></div>
@@ -1232,84 +884,22 @@
             </div>
           </section>
 
-          <!-- RIGHT (Desktop) / TOP (Mobile): Light, Unintrusive LCARS Controls -->
-          <aside class="control-sidebar">
-            <!-- Header & Rotor State (Desktop Only) -->
-            <div class="lcars-section desk-only-card">
-              <div class="brand-row">
-                <div class="brand-title">RGC36 CIPHER MATRIX</div>
-                <div class="rotor-pill-group">
-                  <span class="rotor-badge" id="rotor-state-badge">1 | 1111</span>
-                  <button class="theme-pill-btn" id="header-theme-btn">THEMES</button>
-                </div>
-              </div>
+          <!-- 4. Rounded Output Pad Box -->
+          <div class="output-box-wrap">
+            <textarea class="output-box" id="tap-pad-input" placeholder="TAP GRID SQUARES TO OUTPUT..."></textarea>
+            <div class="pad-floating-tools">
+              <button class="pad-mini-btn" id="pad-bksp-btn" title="Backspace">⌫</button>
+              <button class="pad-mini-btn" id="pad-clear-btn" title="Clear Pad">CLR</button>
+              <button class="pad-mini-btn" id="pad-copy-btn" title="Copy Text">CPY</button>
             </div>
-
-            <!-- Cipher Keyword -->
-            <div class="lcars-section">
-              <div class="field-label">
-                <span>Cipher Keyword</span>
-                <span class="highlight" id="key-len-label">STANDARD TAI</span>
-              </div>
-              <div class="keyword-row">
-                <input type="text" id="keyword-input" placeholder="BLANK = STANDARD TAI" autocomplete="off" spellcheck="false" />
-                <button class="btn-lcars-pill" id="spin-key-btn">SPIN KEY</button>
-              </div>
-            </div>
-
-            <!-- Master & Quadrant Controls -->
-            <div class="lcars-section">
-              <div class="field-label">
-                <span>Rotor Controls</span>
-                <span class="highlight" id="master-angle-label">MOD 1 · 0° (HINT A)</span>
-              </div>
-              <div class="utility-grid">
-                <button class="btn-toggle accent-cyan" id="cycle-master-btn">Master (1 → 2)</button>
-                <button class="btn-toggle accent-cyan" id="apply-key-rotors-btn">Engage Key M4</button>
-                <button class="btn-toggle" id="swap-symbols-btn">Swap Symbols</button>
-                <button class="btn-toggle" id="reset-flat-btn">Reset 1 | 1111</button>
-                <button class="btn-toggle active full-span" id="tap-action-btn">Square Tap: Type into Pad</button>
-              </div>
-            </div>
-
-            <!-- Tap-to-Input Scratchpad -->
-            <div class="lcars-section desk-only-card">
-              <div class="field-label">
-                <span>Grid Tap Output Pad</span>
-                <div class="pad-actions">
-                  <button class="btn-mini" id="pad-space-btn">Space</button>
-                  <button class="btn-mini" id="pad-bksp-btn">⌫</button>
-                  <button class="btn-mini" id="pad-clear-btn">Clear</button>
-                  <button class="btn-mini" id="pad-copy-btn">Copy</button>
-                </div>
-              </div>
-              <textarea id="tap-pad-input" placeholder="Tap any grid square to type its character here..."></textarea>
-            </div>
-
-            <!-- Tappable 36-Char Keyed Sequence -->
-            <div class="lcars-section tai-card desk-only-card" id="tai-card">
-              <div class="field-label">
-                <span>Keyed Sequence (Tap to Toggle)</span>
-                <span class="highlight" id="tai-mode-label">TAI MOD 4</span>
-              </div>
-              <div class="tai-strip" id="tai-strip"></div>
-            </div>
-          </aside>
+          </div>
         </div>
       </main>
     </div>
-  </div>
 
-  <!-- MOBILE BOTTOM C-BRACKET CAP -->
-  <footer class="mob-bot-cap">
-    <button class="mob-cap-circle" id="mob-cycle-theme-btn" title="Next Theme">◈</button>
-    <div class="mob-bot-dock">
-      <button class="active" id="mob-dock-grid">GRID</button>
-      <button id="mob-dock-data">PAD / TAI</button>
-      <button id="mob-dock-themes">THEMES</button>
-    </div>
-    <button class="mob-cap-circle" id="mob-gear-theme-btn" title="Theme Matrix">⚙</button>
-  </footer>
+    <!-- Bottom Elbow Horizontal Bar -->
+    <div class="lcars-elbow-bot"></div>
+  </div>
 </div>
 
 <script>
@@ -1331,22 +921,24 @@
       name: "DEEP NAVY ARCHIVE",
       desc: "MIDNIGHT NAVY • TEAL • SAGE",
       vars: {
-        "--bg": "#08141e",
-        "--viewport-bg": "#0b1721",
-        "--panel-dark": "#102534",
-        "--panel-mid": "#163246",
-        "--cap-top": "#42a3ad",
-        "--cap-bottom": "#3e8c96",
-        "--side-top": "#96beb5",
-        "--side-main": "#14354a",
+        "--bg": "#07141e",
+        "--viewport-bg": "#07141e",
+        "--panel-dark": "#102a3c",
+        "--panel-mid": "#16384f",
+        "--cap-top": "#45a7b2",
+        "--cap-bottom": "#14364c",
+        "--side-top": "#99c2b8",
+        "--side-main": "#13354a",
         "--accent-primary": "#4db5bf",
-        "--accent-secondary": "#8dbbb0",
+        "--accent-secondary": "#99c2b8",
         "--accent-highlight": "#f59e2d",
+        "--top-pill-bg": "#40c8ff",
         "--header-text": "#65869c",
-        "--body-text": "#b8d4dc",
+        "--body-text": "#c2dde4",
         "--pill-text": "#040a10",
-        "--cell-bg": "#071119",
-        "--cell-border": "rgba(77, 181, 191, 0.22)"
+        "--cell-bg": "#061018",
+        "--cell-border": "rgba(77, 181, 191, 0.24)",
+        "--box-border": "rgba(255, 255, 255, 0.58)"
       }
     },
     {
@@ -1356,21 +948,23 @@
       desc: "OBSIDIAN • SLATE • CORAL",
       vars: {
         "--bg": "#05070a",
-        "--viewport-bg": "#06080c",
+        "--viewport-bg": "#05070a",
         "--panel-dark": "#161b24",
         "--panel-mid": "#242c3a",
         "--cap-top": "#4a5568",
-        "--cap-bottom": "#384152",
+        "--cap-bottom": "#242c3a",
         "--side-top": "#ffffff",
-        "--side-main": "#9aa4b8",
+        "--side-main": "#384152",
         "--accent-primary": "#58d5ff",
         "--accent-secondary": "#ff7052",
         "--accent-highlight": "#ff7052",
+        "--top-pill-bg": "#58d5ff",
         "--header-text": "#a8b3c7",
         "--body-text": "#e2e8f0",
         "--pill-text": "#05070a",
         "--cell-bg": "#0b0e14",
-        "--cell-border": "rgba(255, 112, 82, 0.28)"
+        "--cell-border": "rgba(255, 112, 82, 0.28)",
+        "--box-border": "rgba(255, 255, 255, 0.52)"
       }
     },
     {
@@ -1380,21 +974,23 @@
       desc: "OBSIDIAN • CYAN • RUST AMBER",
       vars: {
         "--bg": "#040608",
-        "--viewport-bg": "#05080b",
+        "--viewport-bg": "#040608",
         "--panel-dark": "#13222b",
         "--panel-mid": "#1c3240",
         "--cap-top": "#4eb3bd",
-        "--cap-bottom": "#42a3ad",
-        "--side-top": "#753914",
-        "--side-main": "#507282",
+        "--cap-bottom": "#1c3240",
+        "--side-top": "#e07a38",
+        "--side-main": "#263f4d",
         "--accent-primary": "#4eb3bd",
         "--accent-secondary": "#e07a38",
         "--accent-highlight": "#e07a38",
+        "--top-pill-bg": "#4eb3bd",
         "--header-text": "#7a9aa8",
         "--body-text": "#cde3eb",
         "--pill-text": "#040608",
         "--cell-bg": "#091117",
-        "--cell-border": "rgba(78, 179, 189, 0.26)"
+        "--cell-border": "rgba(78, 179, 189, 0.26)",
+        "--box-border": "rgba(255, 255, 255, 0.52)"
       }
     },
     {
@@ -1404,21 +1000,23 @@
       desc: "BLACK • SKY • COMMAND GOLD",
       vars: {
         "--bg": "#050608",
-        "--viewport-bg": "#06080c",
+        "--viewport-bg": "#050608",
         "--panel-dark": "#181c24",
         "--panel-mid": "#242a36",
         "--cap-top": "#4cb8f0",
-        "--cap-bottom": "#4cb8f0",
+        "--cap-bottom": "#242a36",
         "--side-top": "#ecc43d",
-        "--side-main": "#ecc43d",
+        "--side-main": "#383424",
         "--accent-primary": "#4cb8f0",
         "--accent-secondary": "#ecc43d",
         "--accent-highlight": "#fb9004",
+        "--top-pill-bg": "#4cb8f0",
         "--header-text": "#ecc43d",
         "--body-text": "#d8e6f2",
         "--pill-text": "#050608",
         "--cell-bg": "#0a0d12",
-        "--cell-border": "rgba(236, 196, 61, 0.28)"
+        "--cell-border": "rgba(236, 196, 61, 0.28)",
+        "--box-border": "rgba(236, 196, 61, 0.55)"
       }
     },
     {
@@ -1428,21 +1026,23 @@
       desc: "BLACK • CRIMSON • AMBER",
       vars: {
         "--bg": "#0a0303",
-        "--viewport-bg": "#0d0404",
+        "--viewport-bg": "#0a0303",
         "--panel-dark": "#260a0a",
         "--panel-mid": "#3b0f0f",
         "--cap-top": "#d9261c",
-        "--cap-bottom": "#b81d14",
+        "--cap-bottom": "#4a100c",
         "--side-top": "#ff6b35",
-        "--side-main": "#8f1610",
+        "--side-main": "#52120e",
         "--accent-primary": "#ff3b2f",
         "--accent-secondary": "#ff8c42",
         "--accent-highlight": "#ffcc33",
+        "--top-pill-bg": "#ff3b2f",
         "--header-text": "#ff5247",
         "--body-text": "#ffd6d1",
         "--pill-text": "#0a0303",
         "--cell-bg": "#140505",
-        "--cell-border": "rgba(255, 59, 47, 0.28)"
+        "--cell-border": "rgba(255, 59, 47, 0.28)",
+        "--box-border": "rgba(255, 107, 53, 0.55)"
       }
     }
   ];
@@ -1479,7 +1079,6 @@
   const state = {
     themeIdx: 0,
     themeMenuOpen: false,
-    mobileTab: "grid",
     keyword: "",
     keyedAlphabet: STD_ALPHABET.split(""),
     masterMod4: 1,
@@ -1491,14 +1090,11 @@
     taiStripMode: "mod4"
   };
 
-  const viewportWell = document.getElementById("viewport-well");
   const themeOverlay = document.getElementById("theme-overlay");
   const themeListEl = document.getElementById("theme-list");
-  const mobThemeCode = document.getElementById("mob-theme-code");
-  const deskThemeStrip = document.getElementById("desk-theme-strip");
-  const mobDockGrid = document.getElementById("mob-dock-grid");
-  const mobDockData = document.getElementById("mob-dock-data");
-  const mobDockThemes = document.getElementById("mob-dock-themes");
+  const railRotorReadout = document.getElementById("rail-rotor-readout");
+  const topStatusLeft = document.getElementById("top-status-left");
+  const topStatusRight = document.getElementById("top-status-right");
 
   const masterOuterRim = document.getElementById("master-outer-rim");
   const gridArenaEl = document.getElementById("grid-arena");
@@ -1511,51 +1107,29 @@
     document.getElementById("quad-carrier-3")
   ];
   const rimConfigFooter = document.getElementById("rim-config-footer");
-  const rotorStateBadge = document.getElementById("rotor-state-badge");
-  const deskSerialCode = document.getElementById("desk-serial-code");
-  const deskHintBar = document.getElementById("desk-hint-bar");
-  const mobRailRotor = document.getElementById("mob-rail-rotor");
-  const mobRailHint = document.getElementById("mob-rail-hint");
 
   const keywordInput = document.getElementById("keyword-input");
-  const spinKeyBtn = document.getElementById("spin-key-btn");
-  const keyLenLabel = document.getElementById("key-len-label");
-  const cycleMasterBtn = document.getElementById("cycle-master-btn");
-  const applyKeyRotorsBtn = document.getElementById("apply-key-rotors-btn");
-  const swapSymbolsBtn = document.getElementById("swap-symbols-btn");
-  const resetFlatBtn = document.getElementById("reset-flat-btn");
-  const tapActionBtn = document.getElementById("tap-action-btn");
-  const masterAngleLabel = document.getElementById("master-angle-label");
-  const tapPadInput = document.getElementById("tap-pad-input");
-  const padSpaceBtn = document.getElementById("pad-space-btn");
-  const padBkspBtn = document.getElementById("pad-bksp-btn");
-  const padClearBtn = document.getElementById("pad-clear-btn");
-  const padCopyBtn = document.getElementById("pad-copy-btn");
-  const taiCard = document.getElementById("tai-card");
-  const taiModeLabel = document.getElementById("tai-mode-label");
+  const taiStripWrap = document.getElementById("tai-strip-wrap");
   const taiStripEl = document.getElementById("tai-strip");
+  const tapPadInput = document.getElementById("tap-pad-input");
+
+  const btnMasterRot = document.getElementById("btn-master-rot");
+  const btnKeyM4 = document.getElementById("btn-key-m4");
+  const btnSymbols = document.getElementById("btn-symbols");
+  const btnTapMode = document.getElementById("btn-tap-mode");
+  const btnReset = document.getElementById("btn-reset");
 
   function applyTheme(idx) {
     state.themeIdx = idx;
     const T = THEMES[idx];
     const root = document.documentElement;
     Object.entries(T.vars).forEach(([k, v]) => root.style.setProperty(k, v));
-    mobThemeCode.textContent = T.code;
-    deskThemeStrip.textContent = `THEME // ${T.name}`;
     renderThemeMenu();
-  }
-
-  function updateMobileDockState() {
-    mobDockGrid.classList.toggle("active", !state.themeMenuOpen && state.mobileTab === "grid");
-    mobDockData.classList.toggle("active", !state.themeMenuOpen && state.mobileTab === "data");
-    mobDockThemes.classList.toggle("active", state.themeMenuOpen);
-    viewportWell.classList.toggle("mobile-data-mode", state.mobileTab === "data");
   }
 
   function setThemeMenuOpen(open) {
     state.themeMenuOpen = open;
     themeOverlay.classList.toggle("open", open);
-    updateMobileDockState();
     if (open) renderThemeMenu();
   }
 
@@ -1573,7 +1147,7 @@
           <span style="background:${th.vars["--cap-top"]}"></span>
           <span style="background:${th.vars["--side-top"]}"></span>
           <span style="background:${th.vars["--side-main"]}"></span>
-          <span style="background:${th.vars["--accent-secondary"]}"></span>
+          <span style="background:${th.vars["--top-pill-bg"]}"></span>
         </div>
         <div class="theme-info">
           <div class="t-name">${th.code} // ${th.name}</div>
@@ -1590,7 +1164,7 @@
     });
   }
 
-  document.getElementById("header-theme-btn").addEventListener("click", () => {
+  document.getElementById("header-theme-trigger").addEventListener("click", () => {
     setThemeMenuOpen(!state.themeMenuOpen);
     playBeep(1120, 0.05);
   });
@@ -1598,43 +1172,10 @@
     setThemeMenuOpen(false);
     playBeep(760, 0.05);
   });
-  document.getElementById("mob-rail-theme-btn").addEventListener("click", () => {
-    setThemeMenuOpen(!state.themeMenuOpen);
-    playBeep(1120, 0.05);
-  });
-  document.getElementById("mob-theme-dots").addEventListener("click", () => {
-    setThemeMenuOpen(!state.themeMenuOpen);
-    playBeep(1120, 0.05);
-  });
-  document.getElementById("desk-theme-strip").addEventListener("click", () => {
-    setThemeMenuOpen(!state.themeMenuOpen);
-    playBeep(1120, 0.05);
-  });
-  document.getElementById("mob-gear-theme-btn").addEventListener("click", () => {
-    setThemeMenuOpen(!state.themeMenuOpen);
-    playBeep(1120, 0.05);
-  });
-  document.getElementById("mob-cycle-theme-btn").addEventListener("click", () => {
+  document.getElementById("top-theme-cap").addEventListener("click", () => {
     const next = (state.themeIdx + 1) % THEMES.length;
     applyTheme(next);
     playBeep(940 + next * 95, 0.05);
-  });
-
-  mobDockGrid.addEventListener("click", () => {
-    state.mobileTab = "grid";
-    setThemeMenuOpen(false);
-    playBeep(900, 0.045);
-  });
-
-  mobDockData.addEventListener("click", () => {
-    state.mobileTab = "data";
-    setThemeMenuOpen(false);
-    playBeep(1020, 0.045);
-  });
-
-  mobDockThemes.addEventListener("click", () => {
-    setThemeMenuOpen(!state.themeMenuOpen);
-    playBeep(1120, 0.05);
   });
 
   function getTAI(char) {
@@ -1858,38 +1399,31 @@
     const compactStr = `${state.masterMod4}|${screenQuads.join("")}`;
     const isFlat = state.masterMod4 === 1 && screenQuads.every(v => v === 1);
 
-    rotorStateBadge.textContent = configStr;
-    deskSerialCode.textContent = configStr;
-    mobRailRotor.textContent = compactStr;
+    railRotorReadout.textContent = compactStr;
     rimConfigFooter.textContent = `CONFIG: ${configStr}${isFlat ? " (FLAT)" : ""}`;
 
     const normalizedMasterDeg = (state.masterMod4 - 1) * 90;
     const hintChar = STD_ALPHABET[state.masterMod4 - 1];
-    masterAngleLabel.textContent = `MOD ${state.masterMod4} · ${normalizedMasterDeg}° (HINT ${hintChar})`;
-    deskHintBar.textContent = `MOD ${state.masterMod4} · HINT ${hintChar}`;
-    mobRailHint.textContent = `HINT ${hintChar}`;
-
-    const nextMod = (state.masterMod4 % 4) + 1;
-    cycleMasterBtn.textContent = `Master (${state.masterMod4} → ${nextMod})`;
+    topStatusLeft.textContent = `MOD ${state.masterMod4} · ${normalizedMasterDeg}° · HINT ${hintChar}`;
   }
 
   function renderTAIStrip() {
     taiStripEl.innerHTML = "";
     const isMod4 = state.taiStripMode === "mod4";
-    taiModeLabel.textContent = isMod4 ? "TAI MOD 4" : "TAI MOD 10";
+    const cleanLen = state.keyword.replace(/[^A-Z0-9]/gi, "").length;
+    topStatusRight.textContent = `${isMod4 ? "TAI M4" : "TAI M10"}${cleanLen > 0 ? ` · LEN ${cleanLen}` : ""}`;
 
     state.keyedAlphabet.forEach((ch, idx) => {
       const chip = document.createElement("div");
       chip.className = "tai-chip" + (idx < 4 ? " key-driver" : "");
       const tai = getTAI(ch);
       const val = isMod4 ? getMod4(tai) : getMod10Display(tai);
-      const valClass = isMod4 ? "mod4-val" : "mod10-val";
-      chip.innerHTML = `<div class="c-char">${ch}</div><div class="c-idx ${valClass}">${val}</div>`;
+      chip.innerHTML = `<div class="c-char">${ch}</div><div class="c-idx">${val}</div>`;
       taiStripEl.appendChild(chip);
     });
   }
 
-  taiCard.addEventListener("click", () => {
+  taiStripWrap.addEventListener("click", () => {
     state.taiStripMode = state.taiStripMode === "mod4" ? "mod10" : "mod4";
     playBeep(960, 0.04);
     renderTAIStrip();
@@ -1897,8 +1431,6 @@
 
   function handleKeywordUpdate() {
     state.keyedAlphabet = buildKeyedAlphabet(state.keyword);
-    const cleanLen = state.keyword.replace(/[^A-Z0-9]/gi, "").length;
-    keyLenLabel.textContent = cleanLen > 0 ? `KEY LEN: ${cleanLen}` : "STANDARD TAI";
     renderTAIStrip();
     updateCarrierCharacters();
 
@@ -1918,6 +1450,13 @@
     applyPhysicalRotations();
   }
 
+  function cycleMasterGridCCW() {
+    state.masterMod4 = ((state.masterMod4 + 2) % 4) + 1;
+    state.masterDeg -= 90;
+    playBeep(780, 0.05);
+    applyPhysicalRotations();
+  }
+
   function resetToFlat() {
     state.masterMod4 = 1;
     state.masterDeg = stepAngleToMod4(state.masterDeg, 1);
@@ -1929,13 +1468,18 @@
     applyPhysicalRotations();
   }
 
-  cycleMasterBtn.addEventListener("click", cycleMasterGridCW);
-  document.getElementById("mob-rot-btn").addEventListener("click", cycleMasterGridCW);
-  document.getElementById("mob-prev-btn").addEventListener("click", () => {
-    state.masterMod4 = ((state.masterMod4 + 2) % 4) + 1;
-    state.masterDeg -= 90;
-    playBeep(780, 0.05);
-    applyPhysicalRotations();
+  // Left Rail & Top Capsule Bindings
+  railRotorReadout.addEventListener("click", cycleMasterGridCW);
+  btnMasterRot.addEventListener("click", cycleMasterGridCW);
+  document.getElementById("top-ccw-cap").addEventListener("click", cycleMasterGridCCW);
+
+  document.getElementById("top-mid-bar").addEventListener("click", () => {
+    const samples = ["VOYAGER", "FREMONT", "CIPHER36", "OBLIVION", "STANLEY", "TACOMA21", "AURORA"];
+    const pick = samples[Math.floor(Math.random() * samples.length)];
+    keywordInput.value = pick;
+    state.keyword = pick;
+    playBeep(1060, 0.05);
+    handleKeywordUpdate();
   });
 
   masterOuterRim.addEventListener("click", e => {
@@ -1944,8 +1488,7 @@
   });
 
   [0, 1, 2, 3].forEach(q => {
-    document.getElementById(`mob-rail-q${q + 1}`).addEventListener("click", () => rotateScreenQuadrantCW(q));
-    document.getElementById(`desk-q${q + 1}-btn`).addEventListener("click", () => rotateScreenQuadrantCW(q));
+    document.getElementById(`btn-q${q + 1}`).addEventListener("click", () => rotateScreenQuadrantCW(q));
   });
 
   keywordInput.addEventListener("input", e => {
@@ -1953,46 +1496,32 @@
     handleKeywordUpdate();
   });
 
-  spinKeyBtn.addEventListener("click", () => {
-    const samples = ["KEYWORD", "VOYAGER", "FREMONT", "CIPHER36", "OBLIVION", "STANLEY", "TACOMA21", "AURORA"];
-    const pick = samples[Math.floor(Math.random() * samples.length)];
-    keywordInput.value = pick;
-    state.keyword = pick;
-    playBeep(1060, 0.05);
-    handleKeywordUpdate();
-  });
-
-  applyKeyRotorsBtn.addEventListener("click", () => {
-    applyKeywordToScreenQuadrants();
-    playBeep(1120, 0.055);
-    applyPhysicalRotations();
-  });
-  document.getElementById("mob-key-btn").addEventListener("click", () => {
+  btnKeyM4.addEventListener("click", () => {
     applyKeywordToScreenQuadrants();
     playBeep(1120, 0.055);
     applyPhysicalRotations();
   });
 
-  swapSymbolsBtn.addEventListener("click", () => {
+  btnSymbols.addEventListener("click", () => {
     state.symbolSwapMode = !state.symbolSwapMode;
     gridArenaEl.classList.toggle("symbol-swap-mode", state.symbolSwapMode);
-    swapSymbolsBtn.classList.toggle("active", state.symbolSwapMode);
+    btnSymbols.classList.toggle("active", state.symbolSwapMode);
     playBeep(980, 0.045);
   });
 
-  tapActionBtn.addEventListener("click", () => {
+  btnTapMode.addEventListener("click", () => {
     state.tapMode = state.tapMode === "type" ? "rotate" : "type";
     const isType = state.tapMode === "type";
-    tapActionBtn.textContent = isType ? "Square Tap: Type into Pad" : "Square Tap: Rotate Quadrant";
-    tapActionBtn.classList.toggle("active", isType);
-    tapActionBtn.classList.toggle("rotate-active", !isType);
+    btnTapMode.textContent = isType ? "TYPE" : "ROT Q";
+    btnTapMode.classList.toggle("active", isType);
+    btnTapMode.classList.toggle("warn-active", !isType);
     playBeep(940, 0.045);
   });
 
-  resetFlatBtn.addEventListener("click", resetToFlat);
+  btnReset.addEventListener("click", resetToFlat);
 
-  padSpaceBtn.addEventListener("click", () => { insertIntoPad(" "); playBeep(860, 0.03); });
-  padBkspBtn.addEventListener("click", () => {
+  // Floating Output Pad Actions
+  document.getElementById("pad-bksp-btn").addEventListener("click", () => {
     const start = tapPadInput.selectionStart ?? tapPadInput.value.length;
     const end = tapPadInput.selectionEnd ?? tapPadInput.value.length;
     if (start !== end) {
@@ -2004,16 +1533,19 @@
     }
     playBeep(760, 0.03);
   });
-  padClearBtn.addEventListener("click", () => {
+
+  document.getElementById("pad-clear-btn").addEventListener("click", () => {
     tapPadInput.value = "";
     playBeep(700, 0.04);
   });
-  padCopyBtn.addEventListener("click", () => {
+
+  document.getElementById("pad-copy-btn").addEventListener("click", () => {
     if (!tapPadInput.value) return;
     navigator.clipboard.writeText(tapPadInput.value);
-    padCopyBtn.textContent = "Copied!";
+    const btn = document.getElementById("pad-copy-btn");
+    btn.textContent = "OK";
     playBeep(1180, 0.05);
-    setTimeout(() => (padCopyBtn.textContent = "Copy"), 1200);
+    setTimeout(() => (btn.textContent = "CPY"), 1000);
   });
 
   // Boot Application
