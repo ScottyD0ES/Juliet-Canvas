@@ -502,6 +502,82 @@
       color: var(--muted);
       text-align: center;
     }
+
+    .ref-cheat-sheet {
+      margin-top: 6px;
+      background: rgba(8, 12, 22, 0.42);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .ref-cheat-sheet h3 {
+      margin: 0 0 10px 0;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    .symbol-matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-align: center;
+    }
+
+    .symbol-matrix th,
+    .symbol-matrix td {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 7px 6px;
+    }
+
+    .symbol-matrix th {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .symbol-matrix td.row-label {
+      text-align: left;
+      padding-left: 10px;
+      color: #b0bccd;
+      background: rgba(255, 255, 255, 0.03);
+      white-space: nowrap;
+    }
+
+    .symbol-matrix td.q-split-col,
+    .symbol-matrix th.q-split-col {
+      border-right: 2px solid rgba(129, 161, 193, 0.55);
+    }
+
+    .symbol-matrix tr.q-split-row td {
+      border-bottom: 2px solid rgba(129, 161, 193, 0.55);
+    }
+
+    .cell-meta {
+      display: block;
+      font-size: 0.68rem;
+      color: #6c9be8;
+      margin-bottom: 2px;
+    }
+
+    .cell-sym {
+      display: block;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #e5c3ff;
+    }
+
+    .cell-sym.struct {
+      color: #f0c674;
+    }
   </style>
 </head>
 <body>
@@ -698,6 +774,26 @@
         </div>
         <div class="hint-text">
           Tap the outer border to spin the Master Grid (+90° CW) • Tap any Q1–Q4 quadrant to spin that sub-grid (+90° CW)
+        </div>
+      </div>
+
+      <div class="ref-cheat-sheet">
+        <h3>6×6 Y-Wrapper Symbol Map (Zero'd Base Grid Layout)</h3>
+        <div class="table-wrap">
+          <table class="symbol-matrix" aria-label="6x6 Y-Wrapper Symbol Reference">
+            <thead>
+              <tr>
+                <th>Row / Family</th>
+                <th>Col 1</th>
+                <th>Col 2</th>
+                <th class="q-split-col">Col 3</th>
+                <th>Col 4</th>
+                <th>Col 5</th>
+                <th>Col 6</th>
+              </tr>
+            </thead>
+            <tbody id="symbolMatrixBody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -1131,17 +1227,11 @@
     // Row 5 (25-30 | Y-3): *  °  [  ]  {  }
     // Row 6 (31-36 | 4-9): <  >  \  |  ~  →99
     const ROW_ORDERED_SYMBOLS = [
-      // Row 1 (A-F)
       "⇧", "↵", ".", ",", "!", "?",
-      // Row 2 (G-L)
       "\"", "'", "-", ":", ";", "/",
-      // Row 3 (M-R)
       "¶", "---", "@", "#", "$", "%",
-      // Row 4 (S-X)
       "(", ")", "&", "_", "+", "=",
-      // Row 5 (Y-3)
       "*", "°", "[", "]", "{", "}",
-      // Row 6 (4-9)
       "<", ">", "\\", "|", "~", "→99"
     ];
 
@@ -1188,6 +1278,36 @@
     );
 
     const STRUCTURAL_CODES = new Set(["A", "B", "M", "N", "9"]);
+
+    function buildSymbolCheatSheetTable() {
+      const tbody = document.getElementById("symbolMatrixBody");
+      if (!tbody) return;
+      const rowNames = [
+        "Row 1 · Core Sentence",
+        "Row 2 · Quotes & Links",
+        "Row 3 · Blocks & Shift+2–5",
+        "Row 4 · Parens & Math",
+        "Row 5 · Marks & Brackets",
+        "Row 6 · Angles, Pipes & NOP"
+      ];
+
+      let html = "";
+      for (let r = 0; r < 6; r++) {
+        const trClass = r === 2 ? ` class="q-split-row"` : "";
+        html += `<tr${trClass}><td class="row-label">${rowNames[r]}</td>`;
+        for (let c = 0; c < 6; c++) {
+          const idx = r * 6 + c;
+          const cellNum = String(idx + 1).padStart(2, "0");
+          const code = TAI_ALPHABET[idx];
+          const sym = ROW_ORDERED_SYMBOLS[idx];
+          const tdClass = c === 2 ? ` class="q-split-col"` : "";
+          const symClass = STRUCTURAL_CODES.has(code) ? "cell-sym struct" : "cell-sym";
+          html += `<td${tdClass}><span class="cell-meta">${cellNum} · ${code}</span><span class="${symClass}">${sym}</span></td>`;
+        }
+        html += `</tr>`;
+      }
+      tbody.innerHTML = html;
+    }
 
     function sanitizeRichTextAndMarkers(rawInput) {
       return String(rawInput || "")
@@ -1296,7 +1416,6 @@
         let delta = ev.index - prevIdx;
         prevIdx = ev.index;
 
-        // Fixed-width run-length chaining with 999 NOP spacer when span >= 99
         while (delta >= 99) {
           triplets.push("999");
           delta -= 99;
@@ -1321,7 +1440,6 @@
       const events = [];
       let runningIndex = 0;
 
-      // Parse strictly in fixed 3-character triplets: [D1][D2][Code]
       for (let pos = 0; pos + 2 < yPayload.length; pos += 3) {
         const stepStr = yPayload.slice(pos, pos + 2);
         const typeCode = yPayload[pos + 2];
@@ -1330,7 +1448,6 @@
         const delta = parseInt(stepStr, 10);
         runningIndex += delta;
 
-        // Code '9' (Cell 36) is the →99 Step-Only No-Op Spacer
         if (typeCode === "9") {
           continue;
         }
@@ -1338,7 +1455,6 @@
         events.push({ index: runningIndex, type: typeCode });
       }
 
-      // First pass: insert punctuation & structural breaks right-to-left
       for (let i = events.length - 1; i >= 0; i--) {
         const ev = events[i];
         if (ev.type === "A") continue;
@@ -1367,7 +1483,6 @@
         }
       }
 
-      // Second pass: apply 'A' (⇧) uppercase events adjusted for inserted symbols
       for (let i = 0; i < events.length; i++) {
         const ev = events[i];
         if (ev.type !== "A") continue;
@@ -1857,7 +1972,7 @@
       masterGrid: 1,
       mapState: [1, 1, 1, 1],
       useConfiguredSeed: false,
-      symbolFaceMode: false, // false = Alphanumeric (A-Z, 0-9), true = Y-Wrapper Symbols
+      symbolFaceMode: false,
       wordNumber: 1,
       history: [],
       anim: null
@@ -1960,25 +2075,21 @@
       const topY = y + 19;
       const botY = y + cellSize - 9;
 
-      // Top-Left: Cell Number (1-36)
       ctx.fillStyle = "#6c9be8";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(String(cellNum), x + padX, topY);
 
-      // Top-Right: Standard TAI Anchor (A-Z, 0-9)
       ctx.fillStyle = "#52c47c";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "right";
       ctx.fillText(taiAnchorChar, x + cellSize - padX, topY);
 
-      // Bottom-Left: Mod 4
       ctx.fillStyle = "#7d8799";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(String(cellMod4), x + padX, botY);
 
-      // Bottom-Right: Delimiter Digit
       ctx.fillStyle = "#d97757";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "right";
@@ -2468,6 +2579,7 @@
       syncReferenceToKeyword(true);
     });
 
+    buildSymbolCheatSheetTable();
     syncReferenceToKeyword(true);
     syncAllTextareas();
   </script>
