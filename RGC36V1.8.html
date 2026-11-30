@@ -325,10 +325,10 @@
     }
 
     button.symbol-mode-active {
-      background: rgba(154, 108, 198, 0.65);
-      border-color: rgba(216, 166, 255, 0.65);
+      background: rgba(217, 148, 58, 0.62);
+      border-color: rgba(246, 193, 119, 0.72);
       color: #fff;
-      box-shadow: 0 4px 14px rgba(154, 108, 198, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      box-shadow: 0 4px 14px rgba(217, 148, 58, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.24);
     }
 
     .toggle-group {
@@ -495,88 +495,12 @@
     .dot-tai  { color: #52c47c; font-weight: 700; }
     .dot-mod  { color: #8c98ad; font-weight: 700; }
     .dot-del  { color: #d97757; font-weight: 700; }
-    .dot-sym  { color: #d8a6ff; font-weight: 700; }
+    .dot-sym  { color: #f6a642; font-weight: 700; }
 
     .hint-text {
       font-size: 0.8rem;
       color: var(--muted);
       text-align: center;
-    }
-
-    .ref-cheat-sheet {
-      margin-top: 6px;
-      background: rgba(8, 12, 22, 0.42);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-    }
-
-    .ref-cheat-sheet h3 {
-      margin: 0 0 10px 0;
-      font-size: 0.86rem;
-      font-weight: 600;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    .symbol-matrix {
-      width: 100%;
-      border-collapse: collapse;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      text-align: center;
-    }
-
-    .symbol-matrix th,
-    .symbol-matrix td {
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      padding: 7px 6px;
-    }
-
-    .symbol-matrix th {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .symbol-matrix td.row-label {
-      text-align: left;
-      padding-left: 10px;
-      color: #b0bccd;
-      background: rgba(255, 255, 255, 0.03);
-      white-space: nowrap;
-    }
-
-    .symbol-matrix td.q-split-col,
-    .symbol-matrix th.q-split-col {
-      border-right: 2px solid rgba(129, 161, 193, 0.55);
-    }
-
-    .symbol-matrix tr.q-split-row td {
-      border-bottom: 2px solid rgba(129, 161, 193, 0.55);
-    }
-
-    .cell-meta {
-      display: block;
-      font-size: 0.68rem;
-      color: #6c9be8;
-      margin-bottom: 2px;
-    }
-
-    .cell-sym {
-      display: block;
-      font-size: 0.96rem;
-      font-weight: 700;
-      color: #e5c3ff;
-    }
-
-    .cell-sym.struct {
-      color: #f0c674;
     }
   </style>
 </head>
@@ -731,9 +655,9 @@
         </div>
 
         <div>
-          <label>Center Glyph Face</label>
+          <label>Grid View Overlay</label>
           <div class="row">
-            <button type="button" id="toggleGlyphFaceBtn">Face: Alphanumeric</button>
+            <button type="button" id="toggleStaticSymbolsBtn">View: Active Grid</button>
           </div>
         </div>
 
@@ -769,31 +693,11 @@
           <span><b class="dot-cell">TL</b> Cell #</span>
           <span><b class="dot-tai">TR</b> TAI Anchor</span>
           <span><b class="dot-mod">BL</b> Mod 4</span>
+          <span><b class="dot-sym">BC</b> Y-Symbol</span>
           <span><b class="dot-del">BR</b> Delim Digit</span>
-          <span id="legendCenterMode"><b class="dot-sym">CENTER</b> Alphanumeric (A–Z, 0–9)</span>
         </div>
-        <div class="hint-text">
+        <div class="hint-text" id="gridHintText">
           Tap the outer border to spin the Master Grid (+90° CW) • Tap any Q1–Q4 quadrant to spin that sub-grid (+90° CW)
-        </div>
-      </div>
-
-      <div class="ref-cheat-sheet">
-        <h3>6×6 Y-Wrapper Symbol Map (Zero'd Base Grid Layout)</h3>
-        <div class="table-wrap">
-          <table class="symbol-matrix" aria-label="6x6 Y-Wrapper Symbol Reference">
-            <thead>
-              <tr>
-                <th>Row / Family</th>
-                <th>Col 1</th>
-                <th>Col 2</th>
-                <th class="q-split-col">Col 3</th>
-                <th>Col 4</th>
-                <th>Col 5</th>
-                <th>Col 6</th>
-              </tr>
-            </thead>
-            <tbody id="symbolMatrixBody"></tbody>
-          </table>
         </div>
       </div>
     </div>
@@ -1276,38 +1180,6 @@
     const CODE_TO_PUNCT = Object.fromEntries(
       Object.entries(PUNCT_TO_CODE).map(([k, v]) => [v, k])
     );
-
-    const STRUCTURAL_CODES = new Set(["A", "B", "M", "N", "9"]);
-
-    function buildSymbolCheatSheetTable() {
-      const tbody = document.getElementById("symbolMatrixBody");
-      if (!tbody) return;
-      const rowNames = [
-        "Row 1 · Core Sentence",
-        "Row 2 · Quotes & Links",
-        "Row 3 · Blocks & Shift+2–5",
-        "Row 4 · Parens & Math",
-        "Row 5 · Marks & Brackets",
-        "Row 6 · Angles, Pipes & NOP"
-      ];
-
-      let html = "";
-      for (let r = 0; r < 6; r++) {
-        const trClass = r === 2 ? ` class="q-split-row"` : "";
-        html += `<tr${trClass}><td class="row-label">${rowNames[r]}</td>`;
-        for (let c = 0; c < 6; c++) {
-          const idx = r * 6 + c;
-          const cellNum = String(idx + 1).padStart(2, "0");
-          const code = TAI_ALPHABET[idx];
-          const sym = ROW_ORDERED_SYMBOLS[idx];
-          const tdClass = c === 2 ? ` class="q-split-col"` : "";
-          const symClass = STRUCTURAL_CODES.has(code) ? "cell-sym struct" : "cell-sym";
-          html += `<td${tdClass}><span class="cell-meta">${cellNum} · ${code}</span><span class="${symClass}">${sym}</span></td>`;
-        }
-        html += `</tr>`;
-      }
-      tbody.innerHTML = html;
-    }
 
     function sanitizeRichTextAndMarkers(rawInput) {
       return String(rawInput || "")
@@ -1950,7 +1822,7 @@
     }
 
     // =========================================================================
-    // 5. POLISHED INTERACTIVE REFERENCE GRID WITH GLYPH FACE SWAP TOGGLE
+    // 5. POLISHED INTERACTIVE REFERENCE GRID WITH STATIC SYMBOLS OVERLAY TOGGLE
     // =========================================================================
     const canvas = document.getElementById("gridCanvas");
     const ctx = canvas.getContext("2d");
@@ -1972,7 +1844,7 @@
       masterGrid: 1,
       mapState: [1, 1, 1, 1],
       useConfiguredSeed: false,
-      symbolFaceMode: false,
+      staticSymbolOverlay: false, // false = Active Grid (with bottom-center symbol hint), true = Static 01-36 Symbol Layout
       wordNumber: 1,
       history: [],
       anim: null
@@ -2061,11 +1933,13 @@
       ctx.closePath();
     }
 
-    function drawCellTelemetryChrome(x, y, cellSize, cellIdx) {
+    function drawCellTelemetryChrome(x, y, cellSize, cellIdx, showBottomCenterSymbol) {
       const cellNum = cellIdx + 1;
+      const cellNumStr = String(cellNum).padStart(2, "0");
       const taiAnchorChar = TAI_ALPHABET[cellIdx];
       const cellMod4 = mod4OneBased(cellNum);
       const cellDelimDigit = cellNum % 10;
+      const staticSymbol = ROW_ORDERED_SYMBOLS[cellIdx];
 
       ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
       ctx.lineWidth = 1;
@@ -2075,38 +1949,45 @@
       const topY = y + 19;
       const botY = y + cellSize - 9;
 
+      // Top-Left: 2-digit Cell Number (01-36)
       ctx.fillStyle = "#6c9be8";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(String(cellNum), x + padX, topY);
+      ctx.fillText(cellNumStr, x + padX, topY);
 
+      // Top-Right: Standard TAI Anchor (A-Z, 0-9)
       ctx.fillStyle = "#52c47c";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "right";
       ctx.fillText(taiAnchorChar, x + cellSize - padX, topY);
 
+      // Bottom-Left: Mod 4
       ctx.fillStyle = "#7d8799";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(String(cellMod4), x + padX, botY);
 
+      // Bottom-Center: Static Y-Symbol Badge (shown in Active Grid mode)
+      if (showBottomCenterSymbol) {
+        ctx.fillStyle = "#f6a642";
+        ctx.font = staticSymbol.length > 1
+          ? "700 11.5px 'Consolas', 'Segoe UI', monospace"
+          : "600 13px 'Consolas', 'Segoe UI', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(staticSymbol, x + cellSize / 2, botY);
+      }
+
+      // Bottom-Right: Delimiter Digit
       ctx.fillStyle = "#d97757";
       ctx.font = "600 13px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "right";
       ctx.fillText(String(cellDelimDigit), x + cellSize - padX, botY);
     }
 
-    function drawOrbitingGlyph(cellX, cellY, cellSize, alphaChar, pivotX, pivotY, angleRad, glow = false) {
+    function drawOrbitingGlyph(cellX, cellY, cellSize, glyphText, pivotX, pivotY, angleRad, glow = false, isStaticSymbol = false) {
       const cx = cellX + cellSize / 2;
-      const cy = cellY + cellSize / 2 + 3;
-
-      const isSymbolMode = refState.symbolFaceMode;
-      const displayGlyph = isSymbolMode
-        ? (CODE_TO_DISPLAY_SYMBOL[alphaChar] || alphaChar)
-        : alphaChar;
-
-      const isStructural = isSymbolMode && STRUCTURAL_CODES.has(alphaChar);
-      const isMultiCharBadge = displayGlyph.length > 1;
+      const cy = cellY + cellSize / 2 + 1;
+      const isMultiChar = glyphText.length > 1;
 
       ctx.save();
       if (angleRad !== 0) {
@@ -2121,29 +2002,25 @@
       }
 
       if (glow) {
-        ctx.shadowColor = isSymbolMode
-          ? "rgba(216, 166, 255, 0.55)"
+        ctx.shadowColor = isStaticSymbol
+          ? "rgba(246, 166, 66, 0.5)"
           : "rgba(129, 161, 193, 0.45)";
         ctx.shadowBlur = 11;
       }
 
-      if (!isSymbolMode) {
+      if (isStaticSymbol) {
+        ctx.fillStyle = "#f6a642";
+        ctx.font = isMultiChar
+          ? "700 22px 'Consolas', 'Segoe UI', monospace"
+          : "600 30px 'Consolas', 'Segoe UI', monospace";
+      } else {
         ctx.fillStyle = "#f2f4f8";
         ctx.font = "500 32px 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
-      } else if (isMultiCharBadge) {
-        ctx.fillStyle = "#f0c674";
-        ctx.font = "700 22px 'Consolas', 'Segoe UI', monospace";
-      } else if (isStructural) {
-        ctx.fillStyle = "#f0c674";
-        ctx.font = "600 30px 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif";
-      } else {
-        ctx.fillStyle = "#e5c3ff";
-        ctx.font = "600 31px 'Consolas', 'Segoe UI', monospace";
       }
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(displayGlyph, 0, 0);
+      ctx.fillText(glyphText, 0, 0);
       ctx.restore();
     }
 
@@ -2209,65 +2086,79 @@
       drawRoundedRectPath(margin, margin, gridSize, gridSize, 18);
       ctx.clip();
 
+      const isStaticOverlay = refState.staticSymbolOverlay;
+
       for (let r = 0; r < 6; r++) {
         for (let c = 0; c < 6; c++) {
           const idx = r * 6 + c;
           const x = margin + c * cellSize;
           const y = margin + r * cellSize;
-          drawCellTelemetryChrome(x, y, cellSize, idx);
+          drawCellTelemetryChrome(x, y, cellSize, idx, !isStaticOverlay);
         }
       }
 
-      const anim = refState.anim;
-      const isAnimating = anim && progress < 1;
-
-      if (isAnimating && anim.type === "master") {
-        const angle = anim.deltaAngle * progress;
-        const pulse = Math.sin(progress * Math.PI);
-
-        ctx.strokeStyle = `rgba(129, 161, 193, ${0.45 * pulse})`;
-        ctx.lineWidth = 4;
-        ctx.strokeRect(margin + 2, margin + 2, gridSize - 4, gridSize - 4);
-
+      if (isStaticOverlay) {
+        // Static unrotated 01-36 Y-Wrapper Symbol Grid
         for (let r = 0; r < 6; r++) {
           for (let c = 0; c < 6; c++) {
             const idx = r * 6 + c;
             const x = margin + c * cellSize;
             const y = margin + r * cellSize;
-            drawOrbitingGlyph(x, y, cellSize, anim.fromCells[idx], centerX, centerY, angle, true);
-          }
-        }
-      } else if (isAnimating && anim.type === "quadrant") {
-        const angle = anim.deltaAngle * progress;
-        const targetQ = anim.qIdx;
-        const { r0, c0 } = QUADRANT_OFFSETS[targetQ];
-        const qCenterX = margin + (c0 + 1.5) * cellSize;
-        const qCenterY = margin + (r0 + 1.5) * cellSize;
-        const pulse = Math.sin(progress * Math.PI);
-
-        drawQuadrantHighlight(margin, cellSize, targetQ, angle, pulse);
-
-        for (let r = 0; r < 6; r++) {
-          for (let c = 0; c < 6; c++) {
-            const idx = r * 6 + c;
-            const x = margin + c * cellSize;
-            const y = margin + r * cellSize;
-            const inTargetQ = r >= r0 && r < r0 + 3 && c >= c0 && c < c0 + 3;
-
-            if (inTargetQ) {
-              drawOrbitingGlyph(x, y, cellSize, anim.fromCells[idx], qCenterX, qCenterY, angle, true);
-            } else {
-              drawOrbitingGlyph(x, y, cellSize, anim.toCells[idx], 0, 0, 0, false);
-            }
+            drawOrbitingGlyph(x, y, cellSize, ROW_ORDERED_SYMBOLS[idx], 0, 0, 0, false, true);
           }
         }
       } else {
-        for (let r = 0; r < 6; r++) {
-          for (let c = 0; c < 6; c++) {
-            const idx = r * 6 + c;
-            const x = margin + c * cellSize;
-            const y = margin + r * cellSize;
-            drawOrbitingGlyph(x, y, cellSize, currentCells[idx], 0, 0, 0, false);
+        const anim = refState.anim;
+        const isAnimating = anim && progress < 1;
+
+        if (isAnimating && anim.type === "master") {
+          const angle = anim.deltaAngle * progress;
+          const pulse = Math.sin(progress * Math.PI);
+
+          ctx.strokeStyle = `rgba(129, 161, 193, ${0.45 * pulse})`;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(margin + 2, margin + 2, gridSize - 4, gridSize - 4);
+
+          for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+              const idx = r * 6 + c;
+              const x = margin + c * cellSize;
+              const y = margin + r * cellSize;
+              drawOrbitingGlyph(x, y, cellSize, anim.fromCells[idx], centerX, centerY, angle, true, false);
+            }
+          }
+        } else if (isAnimating && anim.type === "quadrant") {
+          const angle = anim.deltaAngle * progress;
+          const targetQ = anim.qIdx;
+          const { r0, c0 } = QUADRANT_OFFSETS[targetQ];
+          const qCenterX = margin + (c0 + 1.5) * cellSize;
+          const qCenterY = margin + (r0 + 1.5) * cellSize;
+          const pulse = Math.sin(progress * Math.PI);
+
+          drawQuadrantHighlight(margin, cellSize, targetQ, angle, pulse);
+
+          for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+              const idx = r * 6 + c;
+              const x = margin + c * cellSize;
+              const y = margin + r * cellSize;
+              const inTargetQ = r >= r0 && r < r0 + 3 && c >= c0 && c < c0 + 3;
+
+              if (inTargetQ) {
+                drawOrbitingGlyph(x, y, cellSize, anim.fromCells[idx], qCenterX, qCenterY, angle, true, false);
+              } else {
+                drawOrbitingGlyph(x, y, cellSize, anim.toCells[idx], 0, 0, 0, false, false);
+              }
+            }
+          }
+        } else {
+          for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+              const idx = r * 6 + c;
+              const x = margin + c * cellSize;
+              const y = margin + r * cellSize;
+              drawOrbitingGlyph(x, y, cellSize, currentCells[idx], 0, 0, 0, false, false);
+            }
           }
         }
       }
@@ -2277,9 +2168,10 @@
       drawGridFrameChrome(margin, gridSize);
 
       const footerY = margin + gridSize + 44;
-      const modeLabel = refState.symbolFaceMode ? "Y-SYMBOLS" : "ALPHANUMERIC";
-      const footerText = `GRID: ${refState.masterGrid}   |   MAP: ${refState.mapState.join(" ")}   |   ${modeLabel}`;
-      ctx.fillStyle = refState.symbolFaceMode ? "#d8a6ff" : "#6c9be8";
+      const footerText = isStaticOverlay
+        ? "STATIC Y-SYMBOLS (01–36)   |   TAP TOGGLE TO RETURN"
+        : `GRID: ${refState.masterGrid}   |   MAP: ${refState.mapState.join(" ")}   |   ALPHANUMERIC`;
+      ctx.fillStyle = isStaticOverlay ? "#f6a642" : "#6c9be8";
       ctx.font = "600 18.5px 'Segoe UI', -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
@@ -2288,6 +2180,7 @@
 
     canvas.addEventListener("click", (e) => {
       if (refState.anim) return;
+      if (refState.staticSymbolOverlay) return;
 
       const rect = canvas.getBoundingClientRect();
       const scaleX = BASE_CANVAS_W / rect.width;
@@ -2527,18 +2420,23 @@
       syncReferenceToKeyword(true);
     });
 
-    document.getElementById("toggleGlyphFaceBtn").addEventListener("click", (e) => {
-      refState.symbolFaceMode = !refState.symbolFaceMode;
-      e.target.classList.toggle("symbol-mode-active", refState.symbolFaceMode);
-      e.target.textContent = refState.symbolFaceMode ? "Face: Y-Symbols" : "Face: Alphanumeric";
-      document.getElementById("legendCenterMode").innerHTML = refState.symbolFaceMode
-        ? `<b class="dot-sym">CENTER</b> Y-Wrapper Symbols (⇧ ↵ . , ! ? ... →99)`
-        : `<b class="dot-sym">CENTER</b> Alphanumeric (A–Z, 0–9)`;
+    document.getElementById("toggleStaticSymbolsBtn").addEventListener("click", (e) => {
+      if (refState.anim) return;
+      refState.staticSymbolOverlay = !refState.staticSymbolOverlay;
+      e.target.classList.toggle("symbol-mode-active", refState.staticSymbolOverlay);
+      e.target.textContent = refState.staticSymbolOverlay
+        ? "View: Static Symbols"
+        : "View: Active Grid";
+
+      document.getElementById("gridHintText").textContent = refState.staticSymbolOverlay
+        ? "Static 01–36 Y-Wrapper symbol lookup • Tap 'View: Static Symbols' to return to your active grid"
+        : "Tap the outer border to spin the Master Grid (+90° CW) • Tap any Q1–Q4 quadrant to spin that sub-grid (+90° CW)";
+
       renderReferenceFrame(1);
     });
 
     document.getElementById("nextWordBtn").addEventListener("click", () => {
-      if (refState.anim) return;
+      if (refState.anim || refState.staticSymbolOverlay) return;
 
       const baseGrid = buildKeyedAlphabet(document.getElementById("keywordInput").value);
       const fromCells = getActiveGrid(baseGrid, refState.masterGrid, refState.mapState);
@@ -2564,6 +2462,7 @@
     });
 
     document.getElementById("stepBackBtn").addEventListener("click", () => {
+      if (refState.staticSymbolOverlay) return;
       const prev = refState.history.pop();
       if (!prev) return;
       refState.anim = null;
@@ -2576,10 +2475,13 @@
     });
 
     document.getElementById("resetRefBtn").addEventListener("click", () => {
+      refState.staticSymbolOverlay = false;
+      const toggleBtn = document.getElementById("toggleStaticSymbolsBtn");
+      toggleBtn.classList.remove("symbol-mode-active");
+      toggleBtn.textContent = "View: Active Grid";
       syncReferenceToKeyword(true);
     });
 
-    buildSymbolCheatSheetTable();
     syncReferenceToKeyword(true);
     syncAllTextareas();
   </script>
