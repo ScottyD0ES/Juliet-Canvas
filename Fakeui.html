@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CHAMBER // OS v3.0 — Full Architectural Simulation</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1f2528;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="chamberOS"></canvas>
+
+  <script>
+    const canvas = document.getElementById("chamberOS");
+    const ctx = canvas.getContext("2d");
+
+    // Clean-Room Industrial Architectural Palette
+    const PALETTE = {
+      topBar: "#262d30",
+      topBarText: "#d2d9dc",
+      bgLight: "#e3e8ea",
+      bgMid: "#cbd2d5",
+      bgShadow: "#a7b1b5",
+      panelBg: "#f0f3f4",
+      panelHeader: "#dde3e6",
+      panelBorder: "#aab4b8",
+      seamDark: "#7f8b90",
+      trackBg: "#edf0f2",
+      trackBorder: "#b4bec2",
+      cellFill: "#f8fafb",
+      cellHover: "#ffffff",
+      cellText: "#566064",
+      amberFill: "#f7dfa4",
+      amberStroke: "#d6ae54",
+      amberText: "#75530d",
+      hexFill: "#aeb7bb",
+      hexActive: "#889499",
+      bannerFill: "#7b878c",
+      bannerShadow: "#5e696e",
+      bannerText: "#f5f8f9",
+      textPrimary: "#2a3235",
+      textMuted: "#677276",
+      termBg: "#232a2d",
+      termText: "#d7e0e3",
+      alertBg: "rgba(38, 45, 48, 0.35)"
+    };
+
+    // Viewport & Timing State
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let scale = 1;
+    let time = 0;
+
+    // Input State
+    const pointer = { x: -999, y: -999, down: false };
+    let hitboxes = [];
+
+    // Boot Sequence State
+    const boot = {
+      active: true,
+      progress: 0,
+      phase: "MOUNTING ARCHITECTURAL SEAMS",
+      logLines: [
+        "CHAMBER KERNEL 3.0.8 // INITIALIZING",
+        "CALIBRATING ISOMETRIC PROJECTION...",
+        "VERIFYING HEXAGONAL RING INTEGRITY...",
+        "MOUNTING VIRTUAL FILE SYSTEM..."
+      ]
+    };
+
+    // Virtual File System
+    const VFS = {
+      "Local Volumes": [
+        { name: "sector_01_manifest.sys", size: "14.2 KB", tag: "SYS-01", type: "file", content: "SYSTEM MANIFEST // CHAMBER OS v3.0\nArchitecture: Segmented Isometric Shell\nStatus: Nominal // All seams locked." },
+        { name: "grid_cipher_v18.dat", size: "36.0 KB", tag: "KEY-36", type: "file", content: "6x6 KEYED ALPHABET MATRIX\nQuadrant Modulo-4 Rotation: ENABLED\nDelimiter: MOD-10 // Padding: REV-X" },
+        { name: "chamber_blueprint.cad", size: "128.4 MB", tag: "ARC-04", type: "file", content: "ARCHITECTURAL SPEC // WING-B\nCeiling Pitch: 24.5 deg\nWall Finish: Matte Anodized Alabaster" },
+        { name: "relay_routing_table.cfg", size: "8.9 KB", tag: "NET-12", type: "file", content: "PRIMARY GATEWAY: 10.0.4.1\nMESH SUBNET: 10.0.4.0/24\nFAILOVER: AUTOMATIC" },
+        { name: "diagnostic_snapshot.bin", size: "2.14 GB", tag: "DMP-09", type: "file", content: "BINARY MEMORY DUMP [0x0000 - 0xFFFF]\nZero parity faults detected across 8 banks." }
+      ],
+      "Network Shares": [
+        { name: "nas_vault_media", size: "18.4 TB", tag: "SMB-01", type: "file", content: "REMOTE SHARE: //10.0.4.20/vault\n5x 6TB Array // RAID-Z1 Healthy" },
+        { name: "home_automation_bus", size: "412 KB", tag: "ZIG-03", type: "file", content: "BRIDGE TELEMETRY: 24 nodes online\nLighting Schedule: Circadian Mid-Day" }
+      ],
+      "Quarantine": [
+        { name: "unverified_packet_77.hex", size: "64.0 KB", tag: "WRN-99", type: "file", content: "QUARANTINED PAYLOAD\nOrigin: External Relay // Signature mismatch." }
+      ]
+    };
+
+    // System Applications
+    const APPS = [
+      {
+        id: "files",
+        code: "F01",
+        label: "Storage Vault",
+        sub: "/mnt/chamber_vfs",
+        tabIndex: 0,
+        tabs: ["Local Volumes", "Network Shares", "Quarantine"],
+        selectedIndex: 0
+      },
+      {
+        id: "diag",
+        code: "D04",
+        label: "System Telemetry",
+        sub: "Kernel & Hardware Bus",
+        tabIndex: 0,
+        tabs: ["Compute & Load", "Power & Thermal"],
+        metrics: [
+          { label: "Core Compute Array", val: 0.42, unit: "42%", base: 0.42, amp: 0.09, freq: 1.3 },
+          { label: "Memory Bank Allocation", val: 0.61, unit: "19.5 / 32 GB", base: 0.61, amp: 0.02, freq: 0.4 },
+          { label: "Bus I/O Throughput", val: 0.73, unit: "4.6 GB/s", base: 0.73, amp: 0.14, freq: 2.1 },
+          { label: "Thermal Dissipation", val: 0.31, unit: "34.8 °C", base: 0.31, amp: 0.03, freq: 0.7 }
+        ],
+        history: Array.from({ length: 36 }, (_, i) => 0.35 + Math.sin(i * 0.3) * 0.12)
+      },
+      {
+        id: "term",
+        code: "C09",
+        label: "Command Conduit",
+        sub: "ttyS0 — interactive shell (type 'help')",
+        tabIndex: 0,
+        tabs: ["Active Shell", "Kernel Ring"],
+        input: "",
+        history: [
+          "CHAMBER // OS v3.0 Interactive Conduit",
+          "Type 'help' for available system directives.",
+          ""
+        ]
+      },
+      {
+        id: "nodes",
+        code: "N12",
+        label: "Relay Matrix",
+        sub: "Chamber Lighting & Node Control",
+        tabIndex: 0,
+        tabs: ["Room Nodes", "Security Locks"],
+        controls: [
+          { id: "AMB-LIGHT", name: "Chamber Ceiling Diffusers", state: true, desc: "Overhead alabaster illumination" },
+          { id: "TELEM-SYNC", name: "Pillar Telemetry Scanners", state: true, desc: "Real-time vertical bus readouts" },
+          { id: "HEX-GUARD", name: "Perimeter Seam Locks", state: true, desc: "Architectural wall interlock" },
+          { id: "EXT-RELAY", name: "External Uplink Transceiver", state: false, desc: "Off-grid external telemetry bridge" }
+        ]
+      }
+    ];
+
+    // OS Session State
+    let activeAppIndex = -1; // -1 = Sealed Wall (Desktop)
+    let panelSlideAnim = 0;
+    let ambientLightsOn = true;
+    let telemetryPulseOn = true;
+
+    // File Inspector Modal State
+    const fileInspector = {
+      open: false,
+      file: null,
+      anim: 0
+    };
+
+    // System Toast Notification
+    const toast = {
+      text: "",
+      timer: 0
+    };
+
+    function showToast(msg) {
+      toast.text = msg;
+      toast.timer = 3.2;
+    }
+
+    // Right Pillar Live Hardware Telemetry Cells
+    const rightTelemetry = [
+      { code: "CPU", val: "042", timer: 0 },
+      { code: "MEM", val: "061", timer: 0 },
+      { code: "TMP", val: "035", timer: 0 },
+      { code: "DSK", val: "128", timer: 0 },
+      { code: "NET", val: "910", timer: 0 },
+      { code: "BUS", val: "024", timer: 0 },
+      { code: "PWR", val: "099", timer: 0 },
+      { code: "LOK", val: "001", timer: 0 }
+    ];
+
+    const topLeftCells = [{ code: "104" }, { code: "208" }, { code: "312" }, { code: "416" }];
+    const topRightCells = [{ code: "880" }, { code: "742" }, { code: "619" }, { code: "503" }];
+
+    // Radial Hex Context Menu
+    const hexMenu = {
+      open: false,
+      x: 0,
+      y: 0,
+      anim: 0,
+      hoveredSlice: -1,
+      actions: [
+        { label: "Vault", action: () => openApp(0) },
+        { label: "Telemetry", action: () => openApp(1) },
+        { label: "Conduit", action: () => openApp(2) },
+        { label: "Matrix", action: () => openApp(3) },
+        { label: "Seal Wall", action: () => closeApp() },
+        { label: "Reboot", action: () => triggerReboot() }
+      ]
+    };
+
+    function openApp(idx) {
+      fileInspector.open = false;
+      if (activeAppIndex === idx) return;
+      activeAppIndex = idx;
+      panelSlideAnim = 0.12;
+      showToast(`MODULE MOUNTED // ${APPS[idx].code}`);
+    }
+
+    function closeApp() {
+      fileInspector.open = false;
+      if (activeAppIndex === -1) return;
+      activeAppIndex = -1;
+      showToast("ARCHITECTURAL WALL SEALED");
+    }
+
+    function triggerReboot() {
+      activeAppIndex = -1;
+      fileInspector.open = false;
+      boot.active = true;
+      boot.progress = 0;
+      boot.phase = "RE-INITIALIZING CHAMBER SHELL";
+    }
+
+    // Terminal Command Processor
+    function runTerminalCommand(raw) {
+      const term = APPS[2];
+      const cmd = raw.trim();
+      term.history.push(`operator@chamber:~$ ${cmd}`);
+      if (!cmd) return;
+
+      const lower = cmd.toLowerCase();
+      if (lower === "help") {
+        term.history.push("  status   - Display chamber integrity & load");
+        term.history.push("  ls       - List files in active volume");
+        term.history.push("  open <n> - Mount module (files|diag|nodes)");
+        term.history.push("  lights   - Toggle overhead chamber diffusers");
+        term.history.push("  seal     - Retract active panel into wall");
+        term.history.push("  reboot   - Re-run boot calibration sequence");
+        term.history.push("  clear    - Clear terminal buffer");
+      } else if (lower === "status") {
+        term.history.push(`  SHELL: CHAMBER OS v3.0 | DIFFUSERS: ${ambientLightsOn ? "ON" : "DIM"}`);
+        term.history.push(`  CPU: ${rightTelemetry[0].val}% | MEM: ${rightTelemetry[1].val}% | TEMP: ${rightTelemetry[2].val}C`);
+      } else if (lower === "ls") {
+        VFS["Local Volumes"].forEach((f) => {
+          term.history.push(`  [${f.tag}]  ${f.name.padEnd(26, " ")} ${f.size}`);
+        });
+      } else if (lower.startsWith("open ")) {
+        const target = lower.slice(5).trim();
+        if (target.includes("file") || target === "f01") openApp(0);
+        else if (target.includes("diag") || target === "d04") openApp(1);
+        else if (target.includes("node") || target === "n12") openApp(3);
+        else term.history.push(`  ERR: Unknown module '${target}'`);
+      } else if (lower === "lights") {
+        ambientLightsOn = !ambientLightsOn;
+        APPS[3].controls[0].state = ambientLightsOn;
+        term.history.push(`  Overhead diffusers set to: ${ambientLightsOn ? "ACTIVE" : "STANDBY"}`);
+      } else if (lower === "seal") {
+        closeApp();
+      } else if (lower === "reboot") {
+        triggerReboot();
+      } else if (lower === "clear") {
+        term.history = [];
+      } else {
+        term.history.push(`  Directive not recognized: '${cmd}' (type 'help')`);
+      }
+
+      if (term.history.length > 16) {
+        term.history = term.history.slice(term.history.length - 16);
+      }
+    }
+
+    // Keyboard Support (for Terminal typing & Esc key)
+    window.addEventListener("keydown", (e) => {
+      if (boot.active) return;
+
+      if (e.key === "Escape") {
+        if (hexMenu.open) {
+          hexMenu.open = false;
+          return;
+        }
+        if (fileInspector.open) {
+          fileInspector.open = false;
+          return;
+        }
+        if (activeAppIndex >= 0) {
+          closeApp();
+          return;
+        }
+      }
+
+      // If Command Conduit is open, route typing directly to shell
+      if (activeAppIndex === 2 && !fileInspector.open) {
+        const term = APPS[2];
+        if (e.key === "Enter") {
+          runTerminalCommand(term.input);
+          term.input = "";
+        } else if (e.key === "Backspace") {
+          term.input = term.input.slice(0, -1);
+        } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+          if (term.input.length < 48) term.input += e.key;
+        }
+      }
+    });
+
+    // Resize & High-DPI Backing Store
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Pointer Interactions
+    window.addEventListener("mousemove", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    });
+
+    window.addEventListener("mousedown", (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.down = true;
+
+      if (e.button === 2) return;
+
+      // Skip boot on click
+      if (boot.active) {
+        boot.progress = 1;
+        boot.active = false;
+        return;
+      }
+
+      // Radial Hex Menu click
+      if (hexMenu.open) {
+        if (hexMenu.hoveredSlice >= 0) {
+          hexMenu.actions[hexMenu.hoveredSlice].action();
+        }
+        hexMenu.open = false;
+        return;
+      }
+
+      // Check active hitboxes (topmost first)
+      for (let i = hitboxes.length - 1; i >= 0; i--) {
+        const hb = hitboxes[i];
+        if (
+          pointer.x >= hb.x &&
+          pointer.x <= hb.x + hb.w &&
+          pointer.y >= hb.y &&
+          pointer.y <= hb.y + hb.h
+        ) {
+          hb.onClick();
+          return;
+        }
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      pointer.down = false;
+    });
+
+    window.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (boot.active) return;
+      const pad = 110 * scale;
+      hexMenu.x = Math.max(pad, Math.min(width - pad, e.clientX));
+      hexMenu.y = Math.max(pad, Math.min(height - pad, e.clientY));
+      hexMenu.open = true;
+      hexMenu.anim = 0;
+      hexMenu.hoveredSlice = -1;
+    });
+
+    // Update Simulation State
+    function update(dt) {
+      time += dt;
+
+      if (toast.timer > 0) {
+        toast.timer = Math.max(0, toast.timer - dt);
+      }
+
+      // Boot Calibration Progression
+      if (boot.active) {
+        boot.progress += dt * 0.42;
+        if (boot.progress < 0.35) boot.phase = "CALIBRATING ARCHITECTURAL GRID";
+        else if (boot.progress < 0.7) boot.phase = "LOADING FILES & TELEMETRY";
+        else boot.phase = "SEALING CHAMBER PERIMETER";
+
+        if (boot.progress >= 1.05) {
+          boot.active = false;
+          showToast("CHAMBER OS READY // RIGHT-CLICK FOR HEX MENU");
+        }
+      }
+
+      // Panel Slide Animation
+      const targetSlide = activeAppIndex >= 0 ? 1 : 0;
+      panelSlideAnim += (targetSlide - panelSlideAnim) * Math.min(1, dt * 11);
+
+      // File Inspector Animation
+      const targetInsp = fileInspector.open ? 1 : 0;
+      fileInspector.anim += (targetInsp - fileInspector.anim) * Math.min(1, dt * 14);
+
+      // Hex Context Menu Animation
+      if (hexMenu.open) {
+        hexMenu.anim = Math.min(1, hexMenu.anim + dt * 10);
+      }
+
+      // Right Pillar Live Hardware Telemetry
+      for (let i = 0; i < rightTelemetry.length; i++) {
+        const item = rightTelemetry[i];
+        item.timer -= dt;
+        if (item.timer <= 0) {
+          const base = [42, 61, 35, 128, 910, 24, 99, 1][i];
+          const jitter = i === 7 ? 0 : Math.floor((Math.random() - 0.5) * 8);
+          item.val = String(Math.max(1, base + jitter)).padStart(3, "0");
+          item.timer = 1.2 + Math.random() * 2.2;
+        }
+      }
+
+      // Telemetry Graphs & Oscillators
+      const diag = APPS[1];
+      for (let i = 0; i < diag.metrics.length; i++) {
+        const m = diag.metrics[i];
+        m.val = Math.max(0.08, Math.min(0.96, m.base + Math.sin(time * m.freq + i) * m.amp));
+        if (i === 0) m.unit = `${Math.round(m.val * 100)}%`;
+        if (i === 2) m.unit = `${(m.val * 6.3).toFixed(1)} GB/s`;
+        if (i === 3) m.unit = `${(26 + m.val * 28).toFixed(1)} °C`;
+      }
+      if (Math.floor(time * 8) !== Math.floor((time - dt) * 8)) {
+        diag.history.push(diag.metrics[0].val);
+        if (diag.history.length > 36) diag.history.shift();
+      }
+    }
+
+    // 1. Draw Isometric Architectural Chamber
+    function drawChamber(geom) {
+      const { topBarH, leftX, rightX, shoulderY, roofApexY } = geom;
+
+      const lightBoost = ambientLightsOn ? 1 : 0.78;
+      const wallGrad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.52,
+        Math.min(width, height) * 0.08,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.78
+      );
+      wallGrad.addColorStop(0, ambientLightsOn ? PALETTE.bgLight : "#bcc4c8");
+      wallGrad.addColorStop(0.65, ambientLightsOn ? PALETTE.bgMid : "#a3acb0");
+      wallGrad.addColorStop(1, ambientLightsOn ? PALETTE.bgShadow : "#879196");
+
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(0, topBarH, width, height - topBarH);
+
+      // Ceiling Bevel Shading
+      const ceilGrad = ctx.createLinearGradient(0, topBarH, 0, shoulderY + 40);
+      ceilGrad.addColorStop(0, `rgba(115, 128, 134, ${0.52 / lightBoost})`);
+      ceilGrad.addColorStop(1, "rgba(223, 228, 230, 0)");
+
+      ctx.fillStyle = ceilGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, topBarH);
+      ctx.lineTo(width, topBarH);
+      ctx.lineTo(width, shoulderY - 35);
+      ctx.lineTo(rightX, shoulderY);
+      ctx.lineTo(leftX, shoulderY);
+      ctx.lineTo(0, shoulderY - 35);
+      ctx.closePath();
+      ctx.fill();
+
+      // Side Perspective Walls
+      const leftWallGrad = ctx.createLinearGradient(0, 0, leftX, 0);
+      leftWallGrad.addColorStop(0, "rgba(145, 156, 162, 0.38)");
+      leftWallGrad.addColorStop(1, "rgba(255, 255, 255, 0.08)");
+      ctx.fillStyle = leftWallGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, topBarH);
+      ctx.lineTo(0, height);
+      ctx.lineTo(leftX, height);
+      ctx.lineTo(leftX, shoulderY);
+      ctx.lineTo(0, roofApexY);
+      ctx.closePath();
+      ctx.fill();
+
+      const rightWallGrad = ctx.createLinearGradient(width, 0, rightX, 0);
+      rightWallGrad.addColorStop(0, "rgba(145, 156, 162, 0.38)");
+      rightWallGrad.addColorStop(1, "rgba(255, 255, 255, 0.08)");
+      ctx.fillStyle = rightWallGrad;
+      ctx.beginPath();
+      ctx.moveTo(width, topBarH);
+      ctx.lineTo(width, height);
+      ctx.lineTo(rightX, height);
+      ctx.lineTo(rightX, shoulderY);
+      ctx.lineTo(width, roofApexY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle architectural expansion seams on back wall
+      ctx.strokeStyle = "rgba(135, 146, 152, 0.32)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftX, shoulderY);
+      ctx.lineTo(rightX, shoulderY);
+      ctx.moveTo(width * 0.5, shoulderY);
+      ctx.lineTo(width * 0.5, height);
+      ctx.stroke();
+    }
+
+    // 2. Draw Global Top Status Strip
+    function drawTopStatusBar(topBarH) {
+      ctx.fillStyle = PALETTE.topBar;
+      ctx.fillRect(0, 0, width, topBarH);
+
+      const fontSize = Math.max(9.5, Math.round(11 * scale));
+      ctx.font = `600 ${fontSize}px "Segoe UI", sans-serif`;
+      ctx.textBaseline = "middle";
+
+      // Left Brand / Home Trigger
+      const homeW = 148 * scale;
+      const homeHov = pointer.x <= homeW && pointer.y <= topBarH;
+      hitboxes.push({
+        x: 0,
+        y: 0,
+        w: homeW,
+        h: topBarH,
+        onClick: () => closeApp()
+      });
+
+      ctx.fillStyle = homeHov ? PALETTE.amberFill : PALETTE.topBarText;
+      ctx.textAlign = "left";
+      ctx.fillText("CHAMBER // OS v3.0", 14 * scale, topBarH * 0.52);
+
+      // Center Active Module Readout
+      ctx.textAlign = "center";
+      if (boot.active) {
+        ctx.fillStyle = PALETTE.amberFill;
+        ctx.fillText("SYSTEM INITIALIZATION IN PROGRESS", width * 0.5, topBarH * 0.52);
+      } else if (activeAppIndex >= 0) {
+        ctx.fillStyle = PALETTE.amberFill;
+        ctx.fillText(
+          `[${APPS[activeAppIndex].code}] ${APPS[activeAppIndex].label}  —  ESC TO SEAL`,
+          width * 0.5,
+          topBarH * 0.52
+        );
+      } else {
+        ctx.fillStyle = "#9aa5aa";
+        ctx.fillText("CHAMBER SEALED  //  SELECT PILLAR CELL OR RIGHT-CLICK", width * 0.5, topBarH * 0.52);
+      }
+
+      // Right Quick-Toggle Diffusers + Clock
+      const now = new Date();
+      const clockStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      ctx.textAlign = "right";
+      ctx.fillStyle = PALETTE.topBarText;
+      ctx.fillText(`DIFFUSERS: ${ambientLightsOn ? "ON" : "DIM"}   ${clockStr}`, width - 14 * scale, topBarH * 0.52);
+    }
+
+    // 3. Draw Angled Ceiling Seam Tracks
+    function drawAngledTrack(x1, y1, x2, y2, trackW, cells) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(angle);
+
+      const halfW = trackW * 0.5;
+      ctx.fillStyle = PALETTE.trackBg;
+      ctx.fillRect(0, -halfW, len, trackW);
+      ctx.strokeStyle = PALETTE.trackBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0, -halfW, len, trackW);
+
+      const pad = Math.max(2, trackW * 0.16);
+      const cellH = trackW - pad * 2;
+      const cellW = Math.max(24, trackW * 1.4);
+      let cursorX = pad * 1.5;
+
+      for (let i = 0; i < cells.length; i++) {
+        if (cursorX + cellW > len - pad) break;
+        ctx.fillStyle = PALETTE.cellFill;
+        ctx.fillRect(cursorX, -halfW + pad, cellW, cellH);
+        ctx.strokeStyle = "#cfd6d9";
+        ctx.strokeRect(cursorX, -halfW + pad, cellW, cellH);
+
+        ctx.fillStyle = PALETTE.cellText;
+        const fontSize = Math.max(7, Math.floor(cellH * 0.56));
+        ctx.font = `600 ${fontSize}px "Segoe UI", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(cells[i].code, cursorX + cellW * 0.5, 0.5);
+
+        cursorX += cellW + pad;
+      }
+      ctx.restore();
+    }
+
+    // 4. Draw Left Vertical App Launcher Pillar
+    function drawLeftAppPillar(x, startY, endY, trackW) {
+      const halfW = trackW * 0.5;
+      ctx.fillStyle = PALETTE.trackBg;
+      ctx.fillRect(x - halfW, startY, trackW, endY - startY);
+      ctx.strokeStyle = PALETTE.trackBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - halfW, startY, trackW, endY - startY);
+
+      const pad = Math.max(2, trackW * 0.16);
+      const innerW = trackW - pad * 2;
+      const cellH = Math.max(48, trackW * 2.2);
+      let cursorY = startY + pad * 2;
+
+      for (let i = 0; i < APPS.length; i++) {
+        const app = APPS[i];
+        const rx = x - halfW + pad;
+        const ry = cursorY;
+
+        const isHovered =
+          !boot.active &&
+          pointer.x >= rx - 5 &&
+          pointer.x <= rx + innerW + 5 &&
+          pointer.y >= ry &&
+          pointer.y <= ry + cellH;
+        const isActive = activeAppIndex === i;
+
+        if (!boot.active) {
+          hitboxes.push({
+            x: rx - 5,
+            y: ry,
+            w: innerW + 10,
+            h: cellH,
+            onClick: () => {
+              if (activeAppIndex === i) closeApp();
+              else openApp(i);
+            }
+          });
+        }
+
+        ctx.fillStyle = isActive
+          ? PALETTE.amberFill
+          : isHovered
+          ? PALETTE.cellHover
+          : PALETTE.cellFill;
+        ctx.fillRect(rx, ry, innerW, cellH);
+
+        ctx.strokeStyle = isActive
+          ? PALETTE.amberStroke
+          : isHovered
+          ? PALETTE.seamDark
+          : "#cfd6d9";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rx, ry, innerW, cellH);
+
+        // Stacked vertical 3-char code
+        ctx.fillStyle = isActive ? PALETTE.amberText : PALETTE.cellText;
+        const fontSize = Math.max(8, Math.floor(innerW * 0.58));
+        ctx.font = `700 ${fontSize}px "Segoe UI", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        const chars = app.code.split("");
+        const stepY = (cellH - 8) / chars.length;
+        for (let c = 0; c < chars.length; c++) {
+          ctx.fillText(chars[c], x, ry + 4 + stepY * (c + 0.5));
+        }
+
+        // Slanted Tooltip Plate on Hover
+        if (isHovered) {
+          const tipW = 124 * scale;
+          const tipH = 26 * scale;
+          const tipX = x + halfW + 9 * scale;
+          const tipY = ry + (cellH - tipH) * 0.5;
+          const slant = 11 * scale;
+
+          ctx.fillStyle = PALETTE.topBar;
+          ctx.beginPath();
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(tipX + tipW + slant, tipY);
+          ctx.lineTo(tipX + tipW, tipY + tipH);
+          ctx.lineTo(tipX, tipY + tipH);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#f4f7f8";
+          ctx.font = `600 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", sans-serif`;
+          ctx.textAlign = "left";
+          ctx.fillText(app.label, tipX + 10 * scale, tipY + tipH * 0.52);
+        }
+
+        cursorY += cellH + pad * 1.5;
+      }
+
+      // Lower structural spacer cells
+      while (cursorY + cellH * 0.65 < endY - pad) {
+        const h = cellH * 0.65;
+        ctx.fillStyle = PALETTE.cellFill;
+        ctx.fillRect(x - halfW + pad, cursorY, innerW, h);
+        ctx.strokeStyle = "#d5dcdf";
+        ctx.strokeRect(x - halfW + pad, cursorY, innerW, h);
+        cursorY += h + pad * 1.5;
+      }
+    }
+
+    // 5. Draw Right Vertical Hardware Telemetry Pillar
+    function drawRightTelemetryPillar(x, startY, endY, trackW) {
+      const halfW = trackW * 0.5;
+      ctx.fillStyle = PALETTE.trackBg;
+      ctx.fillRect(x - halfW, startY, trackW, endY - startY);
+      ctx.strokeStyle = PALETTE.trackBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - halfW, startY, trackW, endY - startY);
+
+      const pad = Math.max(2, trackW * 0.16);
+      const innerW = trackW - pad * 2;
+      const cellH = Math.max(46, trackW * 2.1);
+      let cursorY = startY + pad * 2;
+      const scanY = startY + ((time * 110) % (endY - startY));
+
+      for (let i = 0; i < rightTelemetry.length; i++) {
+        if (cursorY + cellH > endY - pad) break;
+        const item = rightTelemetry[i];
+        const rx = x - halfW + pad;
+        const ry = cursorY;
+
+        const isHovered =
+          !boot.active &&
+          pointer.x >= rx - 5 &&
+          pointer.x <= rx + innerW + 5 &&
+          pointer.y >= ry &&
+          pointer.y <= ry + cellH;
+
+        const distScan = telemetryPulseOn ? Math.abs(ry + cellH * 0.5 - scanY) : 999;
+        const boost = Math.max(0, 1 - distScan / 50);
+
+        ctx.fillStyle = isHovered
+          ? PALETTE.amberFill
+          : boost > 0.2
+          ? `rgba(255, 255, 255, ${0.75 + boost * 0.25})`
+          : PALETTE.cellFill;
+        ctx.fillRect(rx, ry, innerW, cellH);
+        ctx.strokeStyle = isHovered ? PALETTE.amberStroke : "#cfd6d9";
+        ctx.strokeRect(rx, ry, innerW, cellH);
+
+        ctx.fillStyle = isHovered ? PALETTE.amberText : PALETTE.cellText;
+        const fontSize = Math.max(7.5, Math.floor(innerW * 0.55));
+        ctx.font = `600 ${fontSize}px "Segoe UI", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        const chars = item.val.split("");
+        const stepY = (cellH - 8) / chars.length;
+        for (let c = 0; c < chars.length; c++) {
+          ctx.fillText(chars[c], x, ry + 4 + stepY * (c + 0.5));
+        }
+
+        // Left-extending readout tooltip on hover
+        if (isHovered) {
+          const tipW = 108 * scale;
+          const tipH = 24 * scale;
+          const tipX = x - halfW - tipW - 9 * scale;
+          const tipY = ry + (cellH - tipH) * 0.5;
+          const slant = 10 * scale;
+
+          ctx.fillStyle = PALETTE.topBar;
+          ctx.beginPath();
+          ctx.moveTo(tipX + slant, tipY);
+          ctx.lineTo(tipX + tipW, tipY);
+          ctx.lineTo(tipX + tipW, tipY + tipH);
+          ctx.lineTo(tipX, tipY + tipH);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = PALETTE.amberFill;
+          ctx.font = `600 ${Math.max(9, Math.round(10.5 * scale))}px "Segoe UI", monospace`;
+          ctx.textAlign = "right";
+          ctx.fillText(`${item.code}: ${item.val}`, tipX + tipW - 10 * scale, tipY + tipH * 0.52);
+        }
+
+        cursorY += cellH + pad * 1.5;
+      }
+    }
+
+    // 6. Draw Center Segmented Hex Emblem (Desktop Centerpiece & Boot Splash)
+    function drawCenterEmblem(alpha) {
+      if (alpha <= 0.02) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const cx = width * 0.5 - 24 * scale;
+      const cy = height * 0.52;
+      const outerR = 76 * scale;
+      const innerR = 45 * scale;
+      const gapAngle = 0.048;
+
+      const activeSeg = Math.floor(time * 4) % 6;
+
+      for (let i = 0; i < 6; i++) {
+        if (i === 1) continue; // Open right C-channel
+        const a1 = -Math.PI / 2 + (i * Math.PI) / 3 + gapAngle;
+        const a2 = -Math.PI / 2 + ((i + 1) * Math.PI) / 3 - gapAngle;
+
+        ctx.fillStyle = boot.active && i === activeSeg ? PALETTE.hexActive : PALETTE.hexFill;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a1) * innerR, cy + Math.sin(a1) * innerR);
+        ctx.lineTo(cx + Math.cos(a1) * outerR, cy + Math.sin(a1) * outerR);
+        ctx.lineTo(cx + Math.cos(a2) * outerR, cy + Math.sin(a2) * outerR);
+        ctx.lineTo(cx + Math.cos(a2) * innerR, cy + Math.sin(a2) * innerR);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Inner right bracket
+      ctx.fillStyle = PALETTE.hexFill;
+      ctx.beginPath();
+      ctx.moveTo(cx + 10 * scale, cy - 33 * scale);
+      ctx.lineTo(cx + 26 * scale, cy - 33 * scale);
+      ctx.lineTo(cx + 26 * scale, cy - 22 * scale);
+      ctx.lineTo(cx + 52 * scale, cy - 22 * scale);
+      ctx.lineTo(cx + 52 * scale, cy - 4 * scale);
+      ctx.lineTo(cx + 10 * scale, cy - 4 * scale);
+      ctx.closePath();
+      ctx.fill();
+
+      // Slanted Banner
+      const bStartX = cx + 26 * scale;
+      const bEndX = cx + 178 * scale;
+      const bTopY = cy + 6 * scale;
+      const bH = 28 * scale;
+      const slant = 16 * scale;
+
+      ctx.fillStyle = PALETTE.bannerFill;
+      ctx.beginPath();
+      ctx.moveTo(bStartX + slant, bTopY);
+      ctx.lineTo(bEndX + slant, bTopY);
+      ctx.lineTo(bEndX, bTopY + bH);
+      ctx.lineTo(bStartX, bTopY + bH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Progress fill inside banner during boot
+      if (boot.active) {
+        const p = Math.min(1, boot.progress);
+        const pEnd = bStartX + (bEndX - bStartX) * p;
+        ctx.fillStyle = "rgba(247, 223, 164, 0.35)";
+        ctx.beginPath();
+        ctx.moveTo(bStartX + slant, bTopY);
+        ctx.lineTo(pEnd + slant, bTopY);
+        ctx.lineTo(pEnd, bTopY + bH);
+        ctx.lineTo(bStartX, bTopY + bH);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Shadow accent bar below banner
+      ctx.fillStyle = PALETTE.bannerShadow;
+      ctx.beginPath();
+      ctx.moveTo(bStartX + slant - 2.5 * scale, bTopY + bH + 3.5 * scale);
+      ctx.lineTo(bEndX + slant - 2.5 * scale, bTopY + bH + 3.5 * scale);
+      ctx.lineTo(bEndX - 2.5 * scale, bTopY + bH + 8.5 * scale);
+      ctx.lineTo(bStartX - 2.5 * scale, bTopY + bH + 8.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.bannerText;
+      ctx.font = `600 ${Math.max(10, Math.round(12 * scale))}px "Segoe UI", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const bannerLabel = boot.active ? "LOADING FILES" : "CHAMBER READY";
+      ctx.fillText(bannerLabel, (bStartX + bEndX) * 0.5 + slant * 0.5, bTopY + bH * 0.52);
+
+      // Quick-Launch Dock Strip beneath emblem when wall is sealed
+      if (!boot.active && activeAppIndex === -1) {
+        const dockW = 340 * scale;
+        const dockH = 32 * scale;
+        const dockX = width * 0.5 - dockW * 0.5;
+        const dockY = cy + 105 * scale;
+        const btnW = (dockW - 18 * scale) / APPS.length;
+
+        for (let i = 0; i < APPS.length; i++) {
+          const bx = dockX + i * (btnW + 6 * scale);
+          const hov =
+            pointer.x >= bx &&
+            pointer.x <= bx + btnW &&
+            pointer.y >= dockY &&
+            pointer.y <= dockY + dockH;
+
+          hitboxes.push({
+            x: bx,
+            y: dockY,
+            w: btnW,
+            h: dockH,
+            onClick: () => openApp(i)
+          });
+
+          ctx.fillStyle = hov ? PALETTE.amberFill : PALETTE.panelBg;
+          ctx.fillRect(bx, dockY, btnW, dockH);
+          ctx.strokeStyle = hov ? PALETTE.amberStroke : PALETTE.panelBorder;
+          ctx.strokeRect(bx, dockY, btnW, dockH);
+
+          ctx.fillStyle = hov ? PALETTE.amberText : PALETTE.textPrimary;
+          ctx.font = `600 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText(APPS[i].label.split(" ")[0], bx + btnW * 0.5, dockY + dockH * 0.52);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // 7. Draw Flush Architectural Application Wall Panel
+    function drawWorkspacePanel(geom) {
+      if (panelSlideAnim <= 0.02 || activeAppIndex < 0) return;
+
+      const app = APPS[activeAppIndex];
+      const { leftX, rightX, shoulderY, trackW } = geom;
+
+      const padX = trackW * 0.5 + 22 * scale;
+      const fullX = leftX + padX;
+      const fullW = rightX - leftX - padX * 2;
+      const fullY = shoulderY + 18 * scale;
+      const fullH = height - fullY - 24 * scale;
+
+      if (fullW < 140 || fullH < 140) return;
+
+      const ease = 1 - Math.pow(1 - panelSlideAnim, 3);
+      const w = fullW * (0.9 + 0.1 * ease);
+      const h = fullH * (0.9 + 0.1 * ease);
+      const x = fullX + (fullW - w) * 0.5;
+      const y = fullY + (fullH - h) * 0.5;
+
+      ctx.save();
+      ctx.globalAlpha = ease;
+
+      // Recessed ambient shadow
+      ctx.shadowColor = "rgba(38, 45, 48, 0.18)";
+      ctx.shadowBlur = 20 * scale;
+      ctx.shadowOffsetY = 4 * scale;
+      ctx.fillStyle = PALETTE.panelBg;
+      ctx.fillRect(x, y, w, h);
+      ctx.shadowColor = "transparent";
+
+      ctx.strokeStyle = PALETTE.panelBorder;
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(x, y, w, h);
+
+      // Inner crisp highlight bevel
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+
+      // Panel Header Bar
+      const headerH = 44 * scale;
+      ctx.fillStyle = PALETTE.panelHeader;
+      ctx.fillRect(x, y, w, headerH);
+      ctx.strokeStyle = PALETTE.panelBorder;
+      ctx.beginPath();
+      ctx.moveTo(x, y + headerH);
+      ctx.lineTo(x + w, y + headerH);
+      ctx.stroke();
+
+      // Code Badge
+      const badgeW = 38 * scale;
+      const badgeH = 22 * scale;
+      const badgeX = x + 14 * scale;
+      const badgeY = y + (headerH - badgeH) * 0.5;
+      ctx.fillStyle = PALETTE.amberFill;
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = PALETTE.amberStroke;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+
+      ctx.fillStyle = PALETTE.amberText;
+      ctx.font = `700 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(app.code, badgeX + badgeW * 0.5, badgeY + badgeH * 0.52);
+
+      // Title & Subtitle
+      ctx.fillStyle = PALETTE.textPrimary;
+      ctx.font = `600 ${Math.max(12, Math.round(15 * scale))}px "Segoe UI", sans-serif`;
+      ctx.textAlign = "left";
+      ctx.fillText(app.label, badgeX + badgeW + 12 * scale, y + headerH * 0.4);
+
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `400 ${Math.max(9, Math.round(10.5 * scale))}px "Segoe UI", monospace`;
+      ctx.fillText(app.sub, badgeX + badgeW + 12 * scale, y + headerH * 0.74);
+
+      // Seal Wall Button
+      const closeW = 78 * scale;
+      const closeH = 24 * scale;
+      const closeX = x + w - closeW - 14 * scale;
+      const closeY = y + (headerH - closeH) * 0.5;
+      const closeHover =
+        !fileInspector.open &&
+        pointer.x >= closeX &&
+        pointer.x <= closeX + closeW &&
+        pointer.y >= closeY &&
+        pointer.y <= closeY + closeH;
+
+      if (!fileInspector.open) {
+        hitboxes.push({
+          x: closeX,
+          y: closeY,
+          w: closeW,
+          h: closeH,
+          onClick: () => closeApp()
+        });
+      }
+
+      ctx.fillStyle = closeHover ? PALETTE.bannerFill : PALETTE.cellFill;
+      ctx.fillRect(closeX, closeY, closeW, closeH);
+      ctx.strokeStyle = PALETTE.panelBorder;
+      ctx.strokeRect(closeX, closeY, closeW, closeH);
+
+      ctx.fillStyle = closeHover ? "#ffffff" : PALETTE.textPrimary;
+      ctx.font = `600 ${Math.max(9.5, Math.round(10.5 * scale))}px "Segoe UI", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("Seal Wall", closeX + closeW * 0.5, closeY + closeH * 0.52);
+
+      // Slanted Parallelogram Tabs
+      const tabBarY = y + headerH + 14 * scale;
+      const tabH = 26 * scale;
+      const slant = 12 * scale;
+      let tabCursorX = x + 18 * scale;
+
+      for (let t = 0; t < app.tabs.length; t++) {
+        const tabLabel = app.tabs[t];
+        const tabW = Math.max(92 * scale, (tabLabel.length * 7.4 + 28) * scale);
+        const isTabActive = app.tabIndex === t;
+
+        if (!fileInspector.open) {
+          hitboxes.push({
+            x: tabCursorX,
+            y: tabBarY,
+            w: tabW,
+            h: tabH,
+            onClick: () => {
+              app.tabIndex = t;
+              if (app.id === "files") app.selectedIndex = 0;
+            }
+          });
+        }
+
+        ctx.fillStyle = isTabActive ? PALETTE.bannerFill : "#dfe4e6";
+        ctx.beginPath();
+        ctx.moveTo(tabCursorX + slant, tabBarY);
+        ctx.lineTo(tabCursorX + tabW + slant, tabBarY);
+        ctx.lineTo(tabCursorX + tabW, tabBarY + tabH);
+        ctx.lineTo(tabCursorX, tabBarY + tabH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.panelBorder;
+        ctx.stroke();
+
+        ctx.fillStyle = isTabActive ? PALETTE.bannerText : PALETTE.textPrimary;
+        ctx.font = `600 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText(tabLabel, tabCursorX + tabW * 0.5 + slant * 0.5, tabBarY + tabH * 0.52);
+
+        tabCursorX += tabW + 8 * scale;
+      }
+
+      // Interior Workspace Body
+      const bodyX = x + 18 * scale;
+      const bodyY = tabBarY + tabH + 14 * scale;
+      const bodyW = w - 36 * scale;
+      const bodyH = y + h - bodyY - 18 * scale;
+
+      ctx.fillStyle = PALETTE.cellFill;
+      ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
+      ctx.strokeStyle = "#cfd6d9";
+      ctx.strokeRect(bodyX, bodyY, bodyW, bodyH);
+
+      drawAppInterior(app, bodyX, bodyY, bodyW, bodyH);
+      ctx.restore();
+    }
+
+    // 8. Draw Application Interior Modules
+    function drawAppInterior(app, bx, by, bw, bh) {
+      const pad = 14 * scale;
+
+      if (app.id === "files") {
+        const activeVolume = app.tabs[app.tabIndex];
+        const list = VFS[activeVolume] || [];
+        const rowH = 34 * scale;
+
+        for (let i = 0; i < list.length; i++) {
+          const ry = by + pad + i * (rowH + 6 * scale);
+          if (ry + rowH > by + bh - 44 * scale) break;
+          const item = list[i];
+          const isSel = app.selectedIndex === i;
+
+          if (!fileInspector.open) {
+            hitboxes.push({
+              x: bx + pad,
+              y: ry,
+              w: bw - pad * 2,
+              h: rowH,
+              onClick: () => {
+                if (app.selectedIndex === i) {
+                  fileInspector.file = item;
+                  fileInspector.open = true;
+                } else {
+                  app.selectedIndex = i;
+                }
+              }
+            });
+          }
+
+          ctx.fillStyle = isSel ? PALETTE.amberFill : "#eff2f4";
+          ctx.fillRect(bx + pad, ry, bw - pad * 2, rowH);
+          ctx.strokeStyle = isSel ? PALETTE.amberStroke : "#d5dce0";
+          ctx.strokeRect(bx + pad, ry, bw - pad * 2, rowH);
+
+          ctx.fillStyle = isSel ? PALETTE.amberText : PALETTE.textMuted;
+          ctx.font = `600 ${Math.max(8.5, Math.round(10 * scale))}px "Segoe UI", monospace`;
+          ctx.textAlign = "left";
+          ctx.fillText(item.tag, bx + pad + 10 * scale, ry + rowH * 0.52);
+
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.font = `600 ${Math.max(10, Math.round(12 * scale))}px "Segoe UI", sans-serif`;
+          ctx.fillText(item.name, bx + pad + 68 * scale, ry + rowH * 0.52);
+
+          ctx.fillStyle = PALETTE.textMuted;
+          ctx.font = `400 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", monospace`;
+          ctx.textAlign = "right";
+          ctx.fillText(item.size, bx + bw - pad - 12 * scale, ry + rowH * 0.52);
+        }
+
+        // Bottom Action Bar ("Inspect Selected Sector")
+        const btnW = 156 * scale;
+        const btnH = 26 * scale;
+        const btnX = bx + bw - pad - btnW;
+        const btnY = by + bh - pad - btnH;
+        const btnHov =
+          !fileInspector.open &&
+          pointer.x >= btnX &&
+          pointer.x <= btnX + btnW &&
+          pointer.y >= btnY &&
+          pointer.y <= btnY + btnH;
+
+        if (!fileInspector.open && list[app.selectedIndex]) {
+          hitboxes.push({
+            x: btnX,
+            y: btnY,
+            w: btnW,
+            h: btnH,
+            onClick: () => {
+              fileInspector.file = list[app.selectedIndex];
+              fileInspector.open = true;
+            }
+          });
+        }
+
+        ctx.fillStyle = btnHov ? PALETTE.amberFill : PALETTE.bannerFill;
+        ctx.fillRect(btnX, btnY, btnW, btnH);
+        ctx.strokeStyle = btnHov ? PALETTE.amberStroke : PALETTE.panelBorder;
+        ctx.strokeRect(btnX, btnY, btnW, btnH);
+
+        ctx.fillStyle = btnHov ? PALETTE.amberText : "#ffffff";
+        ctx.font = `600 ${Math.max(9.5, Math.round(10.5 * scale))}px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText("Inspect Payload", btnX + btnW * 0.5, btnY + btnH * 0.52);
+
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.font = `400 ${Math.max(9, Math.round(10 * scale))}px "Segoe UI", monospace`;
+        ctx.textAlign = "left";
+        ctx.fillText("Click row to select // Click again to inspect", bx + pad, btnY + btnH * 0.52);
+      } else if (app.id === "diag") {
+        // Real-time Telemetry Oscilloscope + Sliders
+        const graphH = Math.min(95 * scale, bh * 0.34);
+        const gx = bx + pad;
+        const gy = by + pad;
+        const gw = bw - pad * 2;
+
+        ctx.fillStyle = "#262d30";
+        ctx.fillRect(gx, gy, gw, graphH);
+        ctx.strokeStyle = PALETTE.panelBorder;
+        ctx.strokeRect(gx, gy, gw, graphH);
+
+        // Oscilloscope grid & waveform
+        ctx.strokeStyle = "rgba(255,255,255,0.07)";
+        ctx.beginPath();
+        ctx.moveTo(gx, gy + graphH * 0.5);
+        ctx.lineTo(gx + gw, gy + graphH * 0.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.amberFill;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        for (let i = 0; i < app.history.length; i++) {
+          const px = gx + (i / (app.history.length - 1)) * gw;
+          const py = gy + graphH - app.history[i] * (graphH - 12 * scale) - 6 * scale;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Telemetry Bars below oscilloscope
+        const startY = gy + graphH + 14 * scale;
+        const rowH = 38 * scale;
+        for (let i = 0; i < app.metrics.length; i++) {
+          const my = startY + i * (rowH + 6 * scale);
+          if (my + rowH > by + bh - pad) break;
+          const m = app.metrics[i];
+
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.font = `600 ${Math.max(10, Math.round(11 * scale))}px "Segoe UI", sans-serif`;
+          ctx.textAlign = "left";
+          ctx.fillText(m.label, gx, my + 10 * scale);
+
+          ctx.fillStyle = PALETTE.textMuted;
+          ctx.font = `600 ${Math.max(9.5, Math.round(10.5 * scale))}px "Segoe UI", monospace`;
+          ctx.textAlign = "right";
+          ctx.fillText(m.unit, gx + gw, my + 10 * scale);
+
+          const trackY = my + 18 * scale;
+          const trackH = 12 * scale;
+          ctx.fillStyle = "#e2e7e9";
+          ctx.fillRect(gx, trackY, gw, trackH);
+          ctx.strokeStyle = "#c2cbd0";
+          ctx.strokeRect(gx, trackY, gw, trackH);
+
+          const fillW = Math.max(6, gw * m.val);
+          ctx.fillStyle = PALETTE.bannerFill;
+          ctx.fillRect(gx, trackY, fillW, trackH);
+
+          ctx.fillStyle = PALETTE.amberFill;
+          ctx.fillRect(gx + fillW - 4 * scale, trackY - 2 * scale, 4 * scale, trackH + 4 * scale);
+        }
+      } else if (app.id === "term") {
+        ctx.fillStyle = PALETTE.termBg;
+        ctx.fillRect(bx + pad * 0.6, by + pad * 0.6, bw - pad * 1.2, bh - pad * 1.2);
+
+        const lineH = 20 * scale;
+        ctx.font = `400 ${Math.max(9.5, Math.round(11.5 * scale))}px "Segoe UI", monospace`;
+        ctx.textAlign = "left";
+
+        let cursorY = by + pad * 1.6;
+        for (let i = 0; i < app.history.length; i++) {
+          if (cursorY > by + bh - lineH * 2) break;
+          ctx.fillStyle = app.history[i].startsWith("operator@") ? PALETTE.amberFill : PALETTE.termText;
+          ctx.fillText(app.history[i], bx + pad * 1.4, cursorY);
+          cursorY += lineH;
+        }
+
+        // Active Input Prompt Line
+        const cursorBlink = Math.floor(time * 2.5) % 2 === 0 ? "_" : " ";
+        ctx.fillStyle = PALETTE.amberFill;
+        ctx.fillText(
+          `operator@chamber:~$ ${app.input}${cursorBlink}`,
+          bx + pad * 1.4,
+          by + bh - pad * 1.4
+        );
+      } else if (app.id === "nodes") {
+        const cardH = 44 * scale;
+        for (let i = 0; i < app.controls.length; i++) {
+          const ny = by + pad + i * (cardH + 8 * scale);
+          if (ny + cardH > by + bh - pad) break;
+          const ctrl = app.controls[i];
+
+          hitboxes.push({
+            x: bx + pad,
+            y: ny,
+            w: bw - pad * 2,
+            h: cardH,
+            onClick: () => {
+              ctrl.state = !ctrl.state;
+              if (ctrl.id === "AMB-LIGHT") ambientLightsOn = ctrl.state;
+              if (ctrl.id === "TELEM-SYNC") telemetryPulseOn = ctrl.state;
+              showToast(`${ctrl.id} -> ${ctrl.state ? "ENGAGED" : "STANDBY"}`);
+            }
+          });
+
+          ctx.fillStyle = "#eff2f4";
+          ctx.fillRect(bx + pad, ny, bw - pad * 2, cardH);
+          ctx.strokeStyle = "#d5dce0";
+          ctx.strokeRect(bx + pad, ny, bw - pad * 2, cardH);
+
+          // Membrane Toggle Switch
+          const swW = 54 * scale;
+          const swH = 22 * scale;
+          const swX = bx + bw - pad - swW - 12 * scale;
+          const swY = ny + (cardH - swH) * 0.5;
+
+          ctx.fillStyle = ctrl.state ? PALETTE.amberFill : "#d6dde0";
+          ctx.fillRect(swX, swY, swW, swH);
+          ctx.strokeStyle = ctrl.state ? PALETTE.amberStroke : "#a6b0b5";
+          ctx.strokeRect(swX, swY, swW, swH);
+
+          ctx.fillStyle = ctrl.state ? PALETTE.amberText : PALETTE.textMuted;
+          ctx.font = `700 ${Math.max(8.5, Math.round(10 * scale))}px "Segoe UI", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText(ctrl.state ? "ACTIVE" : "OFF", swX + swW * 0.5, swY + swH * 0.52);
+
+          // Node Title & Description
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.font = `600 ${Math.max(10.5, Math.round(12 * scale))}px "Segoe UI", sans-serif`;
+          ctx.textAlign = "left";
+          ctx.fillText(`${ctrl.id} — ${ctrl.name}`, bx + pad + 12 * scale, ny + cardH * 0.38);
+
+          ctx.fillStyle = PALETTE.textMuted;
+          ctx.font = `400 ${Math.max(9, Math.round(10.5 * scale))}px "Segoe UI", sans-serif`;
+          ctx.fillText(ctrl.desc, bx + pad + 12 * scale, ny + cardH * 0.72);
+        }
+      }
+    }
+
+    // 9. Draw Modal Payload Inspector
+    function drawFileInspector() {
+      if (fileInspector.anim <= 0.02 || !fileInspector.file) return;
+      const ease = fileInspector.anim;
+
+      ctx.save();
+      ctx.globalAlpha = ease;
+      ctx.fillStyle = PALETTE.alertBg;
+      ctx.fillRect(0, 0, width, height);
+
+      const mw = Math.min(440 * scale, width * 0.82);
+      const mh = Math.min(240 * scale, height * 0.55);
+      const mx = (width - mw) * 0.5;
+      const my = (height - mh) * 0.5;
+
+      ctx.fillStyle = PALETTE.panelBg;
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeStyle = PALETTE.panelBorder;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(mx, my, mw, mh);
+
+      // Modal Header
+      const hh = 36 * scale;
+      ctx.fillStyle = PALETTE.topBar;
+      ctx.fillRect(mx, my, mw, hh);
+
+      ctx.fillStyle = PALETTE.amberFill;
+      ctx.font = `600 ${Math.max(10, Math.round(11.5 * scale))}px "Segoe UI", monospace`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`[${fileInspector.file.tag}] ${fileInspector.file.name}`, mx + 12 * scale, my + hh * 0.52);
+
+      // Content Body
+      const lines = fileInspector.file.content.split("\n");
+      ctx.fillStyle = PALETTE.textPrimary;
+      ctx.font = `400 ${Math.max(10, Math.round(12 * scale))}px "Segoe UI", monospace`;
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, mx + 16 * scale, my + hh + 26 * scale + idx * 22 * scale);
+      });
+
+      // Close Button
+      const bw = 86 * scale;
+      const bh = 26 * scale;
+      const bx = mx + mw - bw - 14 * scale;
+      const by = my + mh - bh - 14 * scale;
+
+      hitboxes.push({
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+        onClick: () => {
+          fileInspector.open = false;
+        }
+      });
+
+      ctx.fillStyle = PALETTE.amberFill;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = PALETTE.amberStroke;
+      ctx.strokeRect(bx, by, bw, bh);
+
+      ctx.fillStyle = PALETTE.amberText;
+      ctx.font = `600 ${Math.max(9.5, Math.round(11 * scale))}px "Segoe UI", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("Close", bx + bw * 0.5, by + bh * 0.52);
+
+      ctx.restore();
+    }
+
+    // 10. Draw Right-Click Radial Hex Context Menu
+    function drawRadialHexMenu() {
+      if (!hexMenu.open) return;
+
+      const ease = 1 - Math.pow(1 - hexMenu.anim, 3);
+      const innerR = 34 * scale * ease;
+      const outerR = 96 * scale * ease;
+      const gap = 0.055;
+
+      const dx = pointer.x - hexMenu.x;
+      const dy = pointer.y - hexMenu.y;
+      const dist = Math.hypot(dx, dy);
+      hexMenu.hoveredSlice = -1;
+
+      if (dist >= innerR * 0.85 && dist <= outerR * 1.15) {
+        let ang = Math.atan2(dy, dx) + Math.PI / 2;
+        if (ang < 0) ang += Math.PI * 2;
+        hexMenu.hoveredSlice = Math.floor(ang / (Math.PI / 3)) % 6;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = ease;
+
+      ctx.fillStyle = "rgba(38, 45, 48, 0.16)";
+      ctx.beginPath();
+      ctx.arc(hexMenu.x, hexMenu.y, outerR + 8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 6; i++) {
+        const a1 = -Math.PI / 2 + (i * Math.PI) / 3 + gap;
+        const a2 = -Math.PI / 2 + ((i + 1) * Math.PI) / 3 - gap;
+        const midA = (a1 + a2) * 0.5;
+        const isHov = hexMenu.hoveredSlice === i;
+
+        ctx.fillStyle = isHov ? PALETTE.amberFill : PALETTE.panelBg;
+        ctx.strokeStyle = isHov ? PALETTE.amberStroke : PALETTE.panelBorder;
+        ctx.lineWidth = 1.25;
+
+        ctx.beginPath();
+        ctx.moveTo(hexMenu.x + Math.cos(a1) * innerR, hexMenu.y + Math.sin(a1) * innerR);
+        ctx.lineTo(hexMenu.x + Math.cos(a1) * outerR, hexMenu.y + Math.sin(a1) * outerR);
+        ctx.lineTo(hexMenu.x + Math.cos(a2) * outerR, hexMenu.y + Math.sin(a2) * outerR);
+        ctx.lineTo(hexMenu.x + Math.cos(a2) * innerR, hexMenu.y + Math.sin(a2) * innerR);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const labelR = (innerR + outerR) * 0.52;
+        ctx.fillStyle = isHov ? PALETTE.amberText : PALETTE.textPrimary;
+        ctx.font = `600 ${Math.max(8.5, Math.round(10.5 * scale))}px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(
+          hexMenu.actions[i].label,
+          hexMenu.x + Math.cos(midA) * labelR,
+          hexMenu.y + Math.sin(midA) * labelR
+        );
+      }
+
+      ctx.fillStyle = PALETTE.topBar;
+      ctx.beginPath();
+      ctx.arc(hexMenu.x, hexMenu.y, innerR - 4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#eef1f2";
+      ctx.font = `600 ${Math.max(8, Math.round(9.5 * scale))}px "Segoe UI", monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("HEX", hexMenu.x, hexMenu.y);
+
+      ctx.restore();
+    }
+
+    // 11. Draw Slanted System Toast Banner
+    function drawSystemToast(topBarH) {
+      if (toast.timer <= 0) return;
+      const alpha = Math.min(1, toast.timer * 2);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const tw = Math.min(340 * scale, width * 0.75);
+      const th = 26 * scale;
+      const tx = (width - tw) * 0.5;
+      const ty = topBarH + 10 * scale;
+      const slant = 12 * scale;
+
+      ctx.fillStyle = PALETTE.topBar;
+      ctx.beginPath();
+      ctx.moveTo(tx + slant, ty);
+      ctx.lineTo(tx + tw + slant, ty);
+      ctx.lineTo(tx + tw, ty + th);
+      ctx.lineTo(tx, ty + th);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.amberFill;
+      ctx.font = `600 ${Math.max(9, Math.round(10.5 * scale))}px "Segoe UI", monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(toast.text, tx + tw * 0.5 + slant * 0.5, ty + th * 0.52);
+
+      ctx.restore();
+    }
+
+    // Main Animation Loop
+    let lastTimestamp = performance.now();
+    function frame(now) {
+      const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
+      lastTimestamp = now;
+
+      hitboxes = [];
+      update(dt);
+
+      const minDim = Math.min(width, height);
+      scale = Math.max(0.58, Math.min(1.55, minDim / 640));
+
+      const topBarH = Math.max(22, Math.round(25 * scale));
+      const trackW = Math.max(18, Math.round(24 * scale));
+
+      const marginX = Math.max(38, Math.min(width * 0.11, 165 * scale));
+      const leftX = marginX;
+      const rightX = width - marginX;
+      const shoulderY = topBarH + Math.max(54, Math.min(height * 0.13, 96 * scale));
+      const roofApexY = topBarH + Math.max(20, (shoulderY - topBarH) * 0.42);
+
+      const innerSpan = Math.min(width * 0.13, 140 * scale);
+      const leftInnerTopX = leftX + innerSpan;
+      const rightInnerTopX = rightX - innerSpan;
+
+      // Render Pipeline
+      drawChamber({ topBarH, leftX, rightX, shoulderY, roofApexY });
+
+      drawAngledTrack(leftX, shoulderY, 0, roofApexY, trackW * 0.9, topLeftCells);
+      drawAngledTrack(leftX, shoulderY, leftInnerTopX, topBarH, trackW * 0.9, topLeftCells);
+      drawAngledTrack(rightX, shoulderY, width, roofApexY, trackW * 0.9, topRightCells);
+      drawAngledTrack(rightX, shoulderY, rightInnerTopX, topBarH, trackW * 0.9, topRightCells);
+
+      drawLeftAppPillar(leftX, shoulderY, height, trackW);
+      drawRightTelemetryPillar(rightX, shoulderY, height, trackW);
+
+      [leftX, rightX].forEach((jx) => {
+        ctx.fillStyle = PALETTE.trackBg;
+        ctx.beginPath();
+        ctx.arc(jx, shoulderY, trackW * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.trackBorder;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      drawCenterEmblem(1 - panelSlideAnim);
+      drawWorkspacePanel({ leftX, rightX, shoulderY, trackW });
+      drawFileInspector();
+      drawTopStatusBar(topBarH);
+      drawSystemToast(topBarH);
+      drawRadialHexMenu();
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
