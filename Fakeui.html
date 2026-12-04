@@ -123,14 +123,14 @@
       label: 'TOOLS',
       items: [
         { title: 'CONTROL DECK', sub: 'Split-Jaw Sliders & Switches', action: 'CONTROLS', metric: 4 },
-        { title: 'CHRONOGRAPH', sub: 'Real-Time Clock & Second Polygon', action: 'CLOCK', metric: 6 },
+        { title: 'CHRONOGRAPH', sub: 'Digital Clock & Second Polygon', action: 'CLOCK', metric: 6 },
         { title: 'EVENT LOG', sub: 'Scrollable Split-Jaw Feed', action: 'SCROLL_FEED', metric: 5 }
       ]
     },
     {
       label: 'SYSTEM',
       items: [
-        { title: 'SCREEN LOCK', sub: 'Engage Touch Interlock Guard', action: 'LOCK_SCREEN', metric: 6 },
+        { title: 'SCREEN LOCK', sub: 'Engage Miniature Rotor Guard', action: 'LOCK_SCREEN', metric: 6 },
         { title: 'CORE TELEMETRY', sub: 'Unrolled 6-Cell Load Track', action: 'BAR', metric: 4 },
         {
           title: 'SHUTDOWN',
@@ -158,7 +158,7 @@
     {
       label: 'NODES',
       items: [
-        { title: 'ACTIVE CALENDAR', sub: 'Interactive Monthly Grid & Events', action: 'CALENDAR', metric: 5 },
+        { title: 'ACTIVE CALENDAR', sub: 'Rotor-Driven Monthly Grid', action: 'CALENDAR', metric: 5 },
         { title: 'RADAR SWEEP', sub: 'Hex-Aperture Spatial Telemetry', action: 'RADAR', metric: 5 },
         {
           title: 'LINK DROP TEST',
@@ -223,23 +223,36 @@
     clockMorph: 0,
     calendarMorph: 0,
 
-    // Lock Screen State (Hold & Drag Slider or Hold Core to Unlock)
-    lockDragProgress: 0,
-    isUnlockDragging: false,
-    unlockTrackBounds: null,
+    // Lock Screen State (Miniature Rotor in Lattice Slot: Rotate OR Drag to Unlock)
+    lockRotDeg: 0,
+    lockTargetRotDeg: 0,
+    lockDragOffset: { x: 0, y: 0 },
+    isLockInteracting: false,
+    lockInteractMode: null, // 'ROTATE' | 'PULL'
+    lockStartPointerAngle: 0,
+    lockStartRotDeg: 0,
+    lockStartPointerPt: { x: 0, y: 0 },
+    lockUnlockProgress: 0,
     lockRejectShake: 0,
     unlockFlash: 0,
 
-    // Real-Time Clock & Rotating Second Polygon State
+    // Real-Time Digital Clock & Single Rotating Polygon State
     lastSecond: nowInit.getSeconds(),
-    secondPolygonAngle: nowInit.getSeconds() * 6,
+    secondPolygonAngle: nowInit.getSeconds() * 60,
+    secondTargetAngle: nowInit.getSeconds() * 60,
     secondTickPulse: 0,
     clock24Hour: false,
 
-    // Active Calendar State
+    // Active Calendar & Outer Rotor Border State
     calYear: nowInit.getFullYear(),
     calMonth: nowInit.getMonth(),
     calSelectedDay: nowInit.getDate(),
+    calRotorDeg: 0,
+    calTargetRotorDeg: 0,
+    isCalRotating: false,
+    calStartPointerAngle: 0,
+    calStartRotorDeg: 0,
+    calLastDetentStep: 0,
     calEvents: {
       '2026-12-04': 'SYSTEM ONLINE // LATTICE VERIFIED',
       '2026-12-12': 'SAFEWAY SHIFT CLOSE // MLK',
@@ -473,10 +486,42 @@
 
   function engageLockScreen() {
     state.config = 'LOCK_SCREEN';
-    state.lockDragProgress = 0;
-    state.isUnlockDragging = false;
+    state.lockRotDeg = 0;
+    state.lockTargetRotDeg = 0;
+    state.lockDragOffset = { x: 0, y: 0 };
+    state.isLockInteracting = false;
+    state.lockInteractMode = null;
+    state.lockUnlockProgress = 0;
     state.lockRejectShake = 0;
-    spawnHexShockwave(PALETTE.facetActive, 1.35, 0.55);
+    spawnHexShockwave(PALETTE.facetActive, 1.3, 0.5);
+  }
+
+  function completeUnlock() {
+    state.isLockInteracting = false;
+    state.lockInteractMode = null;
+    state.lockDragOffset = { x: 0, y: 0 };
+    state.lockRotDeg = 0;
+    state.lockTargetRotDeg = 0;
+    state.lockUnlockProgress = 0;
+    state.unlockFlash = 1.0;
+    state.config = 'DIAL';
+    spawnHexShockwave(PALETTE.accent, 1.85, 0.85);
+  }
+
+  function shiftCalendarMonth(deltaMonths) {
+    state.calMonth += deltaMonths;
+    while (state.calMonth < 0) {
+      state.calMonth += 12;
+      state.calYear--;
+    }
+    while (state.calMonth > 11) {
+      state.calMonth -= 12;
+      state.calYear++;
+    }
+    const maxDays = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+    if (state.calSelectedDay > maxDays) {
+      state.calSelectedDay = maxDays;
+    }
   }
 
   function triggerError(code, detail) {
@@ -791,9 +836,8 @@
       shakeX = Math.sin(state.errorElapsed * 68) * (2.2 * U) * decay;
     }
     if (state.lockRejectShake > 0) {
-      shakeX += Math.sin(state.lockRejectShake * 65) * (1.8 * U) * state.lockRejectShake;
+      shakeX += Math.sin(state.lockRejectShake * 65) * (1.5 * U) * state.lockRejectShake;
     }
-    const effCx = cx + shakeX;
 
     const splitP = easeInOutCubic(state.splitMorph);
     const unrollP = easeInOutCubic(state.unrollMorph);
@@ -808,31 +852,48 @@
     const calendarP = easeInOutCubic(state.calendarMorph);
     const dockP = state.dockMorph;
 
+    // On Lock Screen, the miniature rotor sits inside the smaller lattice slot (cellR - 0.75*U)
+    // and moves/expands dynamically as the user rotates or pulls it!
+    const miniSlotR = cellR - 0.75 * U;
+    const unlockEase = easeOutCubic(state.lockUnlockProgress);
+    const lockSlotScale = lerp(miniSlotR / rTarget, 1.0, unlockEase);
+
+    const effCx = cx + shakeX + state.lockDragOffset.x * lockP;
+    const effCy = cy + state.lockDragOffset.y * lockP;
+
     const isAuthSpin = state.config === 'AUTH_SPIN';
     const authT = isAuthSpin ? Math.min(1, state.seqElapsed / state.authDuration) : 0;
 
-    // Expand inner aperture for Radar, Cipher, Clock, Calendar, or Lock Screen
+    // Expand inner aperture maximally for Calendar, Clock, Radar, Cipher
     const apertureExpansion = Math.max(
       radarP * 0.84,
       cipherP * 0.82,
-      clockP * 0.88,
-      calendarP * 0.92,
-      lockP * 0.72
+      clockP * 0.90,
+      calendarP * 0.98
     );
-    const targetInnerRatio = lerp(lerp(0.75, 0.86, apertureExpansion), 0.14, irisP);
+
+    const baseInnerRatio = lerp(lerp(0.75, 0.885, apertureExpansion), 0.14, irisP);
+    // Lock Screen uses miniature hollow rotor proportions (0.64 inner ratio) so it isn't a solid filled polygon
+    const targetInnerRatio = lerp(baseInnerRatio, lerp(0.64, 0.75, unlockEase), lockP);
+
     const scaleFactor = lerp(1.0, 0.42, clusterP)
       * lerp(1.0, isCompactLandscape ? 0.88 : 0.78, loginP)
-      * lerp(1.0, isCompactLandscape ? 1.02 : 1.08, Math.max(radarP, cipherP, clockP, calendarP));
+      * lerp(1.0, isCompactLandscape ? 1.03 : 1.11, Math.max(radarP, cipherP, clockP, calendarP))
+      * lerp(1.0, lockSlotScale, lockP);
+
     const maxGap = 1.35 * U;
     const insetTileR = cellR - 0.75 * U;
 
     let rOuter = rTarget * scaleFactor;
     let rInner = rOuter * targetInnerRatio;
-    let bevelSplit = lerp(0.34, 0.20, apertureExpansion);
-    let gapWidth = maxGap * (1 - splitP) * (1 - irisP * 0.65) * (1 - lockP * 0.85);
+    let bevelSplit = lerp(0.34, 0.19, apertureExpansion);
+    let gapWidth = maxGap * (1 - splitP) * (1 - irisP * 0.65) * lerp(1.0, 0.42, lockP);
     let showLabels = false;
     let showDots = false;
-    let ringSpinDeg = state.dialAngleDeg;
+
+    // Ring angle responds to Dial, Calendar Rotor, or Lock Screen Rotor
+    let ringSpinDeg = state.dialAngleDeg + state.calRotorDeg * calendarP + state.lockRotDeg * lockP;
+
     let statusTag = state.config === 'IRIS_LOCK'
       ? (state.irisUnlocked ? 'OPEN' : 'LOCK')
       : state.config === 'HONEYCOMB_GRID'
@@ -845,7 +906,7 @@
         const p = easeOutCubic(t / 0.22);
         rOuter = lerp(insetTileR, cellR * 1.15, p);
         const solidPts = [];
-        for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, cy, rOuter, 60 + i * 60));
+        for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, effCy, rOuter, 60 + i * 60));
         tracePolygon(solidPts);
         ctx.fillStyle = PALETTE.bevelOuter;
         ctx.fill();
@@ -905,7 +966,7 @@
         const p = easeOutCubic((t - 0.76) / 0.24);
         rOuter = lerp(cellR * 1.05, insetTileR, p);
         const solidPts = [];
-        for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, cy, rOuter, 60 + i * 60));
+        for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, effCy, rOuter, 60 + i * 60));
         tracePolygon(solidPts);
         ctx.fillStyle = PALETTE.bevelOuter;
         ctx.fill();
@@ -920,11 +981,11 @@
       showDots = anyContainer < 0.35;
     }
 
-    drawHexEffects(effCx, cy, rOuter, ringSpinDeg);
+    drawHexEffects(effCx, effCy, rOuter, ringSpinDeg);
 
     // 1. HONEYCOMB CLUSTER SATELLITES
     if (clusterP > 0.02) {
-      drawHoneycombSatellites(effCx, cy, rOuter, clusterP);
+      drawHoneycombSatellites(effCx, effCy, rOuter, clusterP);
     }
 
     // 2. FROSTED INTERIOR FIELD (Split-Jaw Containers)
@@ -932,8 +993,8 @@
     const splitOffset = maxSplitOffset * splitP;
 
     if (splitP > 0.02) {
-      const topY = cy - splitOffset;
-      const botY = cy + splitOffset;
+      const topY = effCy - splitOffset;
+      const botY = effCy + splitOffset;
 
       const tInL = hexPoint(effCx, topY, rInner, 180);
       const tInTL = hexPoint(effCx, topY, rInner, 240);
@@ -959,7 +1020,7 @@
     if (apertureExpansion > 0.05) {
       const innerHex = [];
       for (let v = 0; v < 6; v++) {
-        innerHex.push(hexPoint(effCx, cy, rInner, 60 + v * 60 + ringSpinDeg));
+        innerHex.push(hexPoint(effCx, effCy, rInner, 60 + v * 60 + ringSpinDeg));
       }
       ctx.save();
       ctx.globalAlpha = apertureExpansion;
@@ -976,14 +1037,14 @@
     );
     if (dockP > 0.02 && contextSuppression < 0.35) {
       if (isCompactLandscape) {
-        drawExtrudedSideDock(effCx, cy, rOuter, dockP * (1 - contextSuppression / 0.35));
+        drawExtrudedSideDock(effCx, effCy, rOuter, dockP * (1 - contextSuppression / 0.35));
       } else {
-        drawExtrudedBottomDock(effCx, cy, rOuter, dockP * (1 - contextSuppression / 0.35));
+        drawExtrudedBottomDock(effCx, effCy, rOuter, dockP * (1 - contextSuppression / 0.35));
       }
     }
 
     // 4. THE 6 CORE HEXAGON SEGMENTS
-    const segments = getTrueHexSegmentQuads(effCx, cy, rOuter, rInner, bevelSplit, gapWidth, ringSpinDeg);
+    const segments = getTrueHexSegmentQuads(effCx, effCy, rOuter, rInner, bevelSplit, gapWidth, ringSpinDeg);
     const combinedTrackP = Math.max(unrollP, waveP);
 
     for (let i = 0; i < 6; i++) {
@@ -1004,7 +1065,7 @@
       let fQuad = shiftPts(seg.fullQuad);
 
       if (combinedTrackP > 0.001) {
-        const barCell = getUnrolledCellQuads(effCx, cy, i, bevelSplit);
+        const barCell = getUnrolledCellQuads(effCx, effCy, i, bevelSplit);
         oQuad = lerpQuad(oQuad, barCell.outerQuad, combinedTrackP);
         iQuad = lerpQuad(iQuad, barCell.innerQuad, combinedTrackP);
         fQuad = lerpQuad(fQuad, barCell.fullQuad, combinedTrackP);
@@ -1018,8 +1079,11 @@
         isAuthHead = Math.floor(litCount) === i && authT < 0.96;
       }
 
-      // Lock screen progressive segment lighting as operator slides to unlock
-      const isLockSegLit = lockP > 0.5 && (i / 6) < state.lockDragProgress;
+      // Lock screen progressive segment lighting as operator rotates or drags the miniature rotor
+      const isLockSegLit = lockP > 0.5 && state.lockUnlockProgress > 0.04 && (i / 6) < state.lockUnlockProgress;
+
+      // Calendar rotor highlights active month index mod 6
+      const calActiveSeg = calendarP > 0.5 && (i === (((state.calMonth % 6) + 6) % 6));
 
       const isBarFilled = unrollP > 0.5 && i < state.barLevel;
       const isWavePeak = waveP > 0.5 && state.waveBars[i] > 0.78;
@@ -1032,10 +1096,8 @@
         ctx.fillStyle = PALETTE.error;
       } else if (isAuthHead || isIrisAccent || isPulseFlash || isWavePeak || isLockSegLit) {
         ctx.fillStyle = PALETTE.accent;
-      } else if (isAuthLit || isActiveDockSeg || isBarFilled) {
+      } else if (isAuthLit || isActiveDockSeg || isBarFilled || calActiveSeg) {
         ctx.fillStyle = PALETTE.facetActive;
-      } else if (lockP > 0.5) {
-        ctx.fillStyle = PALETTE.interactiveDark;
       } else {
         ctx.fillStyle = PALETTE.bevelOuter;
       }
@@ -1043,14 +1105,14 @@
 
       if (bevelSplit > 0.02) {
         tracePolygon(iQuad);
-        ctx.fillStyle = (isAuthLit || isActiveDockSeg || isBarFilled || isLockSegLit)
+        ctx.fillStyle = (isAuthLit || isActiveDockSeg || isBarFilled || isLockSegLit || calActiveSeg)
           ? PALETTE.bevelOuter
           : PALETTE.bevelInner;
         ctx.fill();
       }
 
       if (waveP > 0.45) {
-        const barCell = getUnrolledCellQuads(effCx, cy, i, bevelSplit);
+        const barCell = getUnrolledCellQuads(effCx, effCy, i, bevelSplit);
         const lvl = state.waveBars[i];
         const meterQuad = lerpQuad(barCell.innerQuad, barCell.outerQuad, lvl);
         ctx.save();
@@ -1108,10 +1170,14 @@
         registerPolyHit(`cluster_core_${i}`, fQuad, () => {
           state.config = 'DIAL';
         });
-      } else if (state.config === 'LOCK_SCREEN') {
-        // Accidental taps on the locked rim bounce gently without triggering actions
-        registerPolyHit(`lock_rim_${i}`, fQuad, () => {
-          state.lockRejectShake = 1.0;
+      } else if (state.config === 'CALENDAR_CONTAINER') {
+        // Tapping outer rotor segments steps months forward/backward
+        const segIdx = i;
+        registerPolyHit(`cal_rotor_seg_${segIdx}`, fQuad, () => {
+          const step = (segIdx < 3) ? 1 : -1;
+          shiftCalendarMonth(step);
+          state.calTargetRotorDeg += step * 60;
+          spawnHexShockwave(PALETTE.accent, 1.22, 0.42);
         });
       }
     }
@@ -1120,8 +1186,8 @@
     if (splitP > 0.15) {
       const capAlpha = Math.min(1, (splitP - 0.15) / 0.45);
       const rMid = rOuter - (rOuter - rInner) * (1 - bevelSplit);
-      const topY = cy - splitOffset;
-      const botY = cy + splitOffset;
+      const topY = effCy - splitOffset;
+      const botY = effCy + splitOffset;
 
       ctx.save();
       ctx.globalAlpha = capAlpha;
@@ -1173,7 +1239,7 @@
 
     // Bottom Detent Marker Triangle at 90°
     if (state.config === 'DIAL' && contextSuppression < 0.2) {
-      const flatY = cy + rOuter * Math.sin(Math.PI / 3);
+      const flatY = effCy + rOuter * Math.sin(Math.PI / 3);
       tracePolygon([
         { x: effCx - 1.7 * U, y: flatY + 2.6 * U },
         { x: effCx + 1.7 * U, y: flatY + 2.6 * U },
@@ -1199,7 +1265,7 @@
         const deg = 90 + i * 60 + spinOffset;
         const rad = (deg * Math.PI) / 180;
         const dx = effCx + orbitR * Math.cos(rad);
-        const dy = cy + orbitR * Math.sin(rad);
+        const dy = effCy + orbitR * Math.sin(rad);
 
         ctx.beginPath();
         ctx.arc(dx, dy, dotR, 0, Math.PI * 2);
@@ -1226,86 +1292,84 @@
         const rightX = effCx + rInner * 0.28;
 
         ctx.font = `700 ${2.6 * U}px "Segoe UI", sans-serif`;
-        ctx.fillText('‹', leftX, cy);
-        ctx.fillText('›', rightX, cy);
+        ctx.fillText('‹', leftX, effCy);
+        ctx.fillText('›', rightX, effCy);
 
         ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
-        ctx.fillText(statusTag, effCx, cy);
+        ctx.fillText(statusTag, effCx, effCy);
 
-        registerCircleHit('step_prev', leftX, cy, stepBtnR, () => {
+        registerCircleHit('step_prev', leftX, effCy, stepBtnR, () => {
           stepToSector((state.activeSectorIndex + 5) % 6);
         });
 
-        registerCircleHit('step_next', rightX, cy, stepBtnR, () => {
+        registerCircleHit('step_next', rightX, effCy, stepBtnR, () => {
           stepToSector((state.activeSectorIndex + 1) % 6);
         });
 
-        registerCircleHit('hub_center_cluster', effCx, cy, rInner * 0.22, () => {
+        registerCircleHit('hub_center_cluster', effCx, effCy, rInner * 0.22, () => {
           state.config = 'HONEYCOMB_GRID';
           spawnHexShockwave(PALETTE.accent, 1.4, 0.55);
         });
       } else {
         ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
-        ctx.fillText(statusTag, effCx, cy);
+        ctx.fillText(statusTag, effCx, effCy);
       }
       ctx.restore();
     }
 
     // 6. USER LOGIN & AUTHENTICATION SPIN HUD
     if (loginP > 0.45) {
-      drawLoginAuthHud(effCx, cy, rOuter, (loginP - 0.45) / 0.55, isAuthSpin, authT);
+      drawLoginAuthHud(effCx, effCy, rOuter, (loginP - 0.45) / 0.55, isAuthSpin, authT);
     }
 
     // 7. ANIMATED CONTENT CONTAINERS
     state.sliderTracks.length = 0;
-    state.unlockTrackBounds = null;
     state.scrollViewport = null;
 
     if (splitP > 0.55) {
       const interiorAlpha = (splitP - 0.55) / 0.45;
       if (state.config === 'CONFIRM_EXEC') {
-        drawConfirmExecuteHud(effCx, cy, interiorAlpha);
+        drawConfirmExecuteHud(effCx, effCy, interiorAlpha);
       } else if (state.config === 'SCROLL_FEED') {
-        drawScrollableFeedHud(effCx, cy, interiorAlpha);
+        drawScrollableFeedHud(effCx, effCy, interiorAlpha);
       } else {
-        drawControlsPageHud(effCx, cy, interiorAlpha);
+        drawControlsPageHud(effCx, effCy, interiorAlpha);
       }
     }
     if (unrollP > 0.55) {
-      drawUnrolledBarHud(effCx, cy, (unrollP - 0.55) / 0.45);
+      drawUnrolledBarHud(effCx, effCy, (unrollP - 0.55) / 0.45);
     }
     if (irisP > 0.55) {
-      drawIrisLockHud(effCx, cy, rOuter, (irisP - 0.55) / 0.45);
+      drawIrisLockHud(effCx, effCy, rOuter, (irisP - 0.55) / 0.45);
     }
     if (radarP > 0.55) {
-      drawRadarContainerHud(effCx, cy, rOuter, rInner, (radarP - 0.55) / 0.45);
+      drawRadarContainerHud(effCx, effCy, rOuter, rInner, (radarP - 0.55) / 0.45);
     }
     if (cipherP > 0.55) {
-      drawCipherContainerHud(effCx, cy, rOuter, rInner, (cipherP - 0.55) / 0.45);
+      drawCipherContainerHud(effCx, effCy, rOuter, rInner, (cipherP - 0.55) / 0.45);
     }
     if (waveP > 0.55) {
-      drawWaveformContainerHud(effCx, cy, (waveP - 0.55) / 0.45);
+      drawWaveformContainerHud(effCx, effCy, (waveP - 0.55) / 0.45);
     }
     if (lockP > 0.55) {
-      drawLockScreenHud(effCx, cy, rOuter, rInner, (lockP - 0.55) / 0.45);
+      drawLockScreenHud(cx, cy, effCx, effCy, rOuter, rInner, (lockP - 0.55) / 0.45);
     }
     if (clockP > 0.55) {
-      drawRealTimeClockHud(effCx, cy, rOuter, rInner, (clockP - 0.55) / 0.45);
+      drawRealTimeClockHud(effCx, effCy, rOuter, rInner, (clockP - 0.55) / 0.45);
     }
     if (calendarP > 0.55) {
-      drawActiveCalendarHud(effCx, cy, rOuter, rInner, (calendarP - 0.55) / 0.45);
+      drawActiveCalendarHud(effCx, effCy, rOuter, rInner, (calendarP - 0.55) / 0.45);
     }
   }
 
   // =========================================================================
-  // NEW FEATURE 1: LOCK SCREEN WITH SLIDE-TO-UNLOCK & ROTATING KEY HEX
+  // LOCK SCREEN: MINIMAL LARGE LIGHTWEIGHT TIME + MINIATURE ROTOR IN LATTICE SLOT
   // =========================================================================
-  function drawLockScreenHud(cx, cy, rOuter, rInner, alpha) {
-    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
-    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
-
+  function drawLockScreenHud(baseCx, baseCy, rotorCx, rotorCy, rOuter, rInner, alpha) {
     const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
+    const rawH = now.getHours();
+    const dispH = state.clock24Hour ? rawH : ((rawH % 12) || 12);
+    const hh = String(dispH).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
 
     ctx.save();
@@ -1313,113 +1377,60 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Top Status Tag
-    ctx.fillStyle = PALETTE.accent;
-    ctx.font = `700 ${1.95 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText('TOUCH INTERLOCK // SCREEN LOCKED', cx, flatTopY - 6.2 * U);
+    // 1. Subtle, Large, Very Lightweight Digital Time (No extra clutter)
+    const timeX = isCompactLandscape ? W * 0.66 : baseCx;
+    const timeY = isCompactLandscape ? baseCy : baseCy - rOuter * 2.15;
+    const timeSize = (isMobilePortrait ? 13.5 : isCompactLandscape ? 12.0 : 9.8) * U;
 
     ctx.fillStyle = PALETTE.textMuted;
-    ctx.font = `600 ${1.8 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText('ACCIDENTAL INPUTS BLOCKED', cx, flatTopY - 2.8 * U);
+    ctx.font = `200 ${timeSize}px "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`;
+    ctx.fillText(`${hh}:${mm}`, timeX, timeY);
 
-    // Interior Hex Lock Emblem + Live Time Readout
-    const emblemR = rInner * 0.34;
-    const emblemY = cy - rInner * 0.24;
-    const emblemRot = state.lockDragProgress * 180;
-
-    // Rotating Key Hexagon inside the lock screen
-    const keyPts = [];
-    for (let v = 0; v < 6; v++) {
-      keyPts.push(hexPoint(cx, emblemY, emblemR, 60 + v * 60 + emblemRot));
-    }
-    tracePolygon(keyPts);
-    ctx.strokeStyle = state.lockDragProgress > 0.05 ? PALETTE.accent : PALETTE.bevelOuter;
-    ctx.lineWidth = Math.max(1.6, 0.55 * U);
-    ctx.stroke();
-
-    // Inner lock core polygon
-    const innerKeyPts = [];
-    for (let v = 0; v < 6; v++) {
-      innerKeyPts.push(hexPoint(cx, emblemY, emblemR * 0.52, 60 + v * 60 - emblemRot * 0.5));
-    }
-    tracePolygon(innerKeyPts);
-    ctx.fillStyle = state.lockDragProgress > 0.85 ? PALETTE.accent : PALETTE.facetActive;
-    ctx.fill();
-
-    // Digital Clock Readout inside Lock Screen
-    ctx.fillStyle = PALETTE.textDark;
-    ctx.font = `700 ${4.6 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText(`${hh}:${mm}`, cx, cy + rInner * 0.28);
-
-    // Interactive Slide-to-Unlock Beveled Track below the hexagon
-    const trackW = (isMobilePortrait ? 76 : isCompactLandscape ? 66 : 54) * U;
-    const trackH = (isMobilePortrait ? 6.8 : 5.8) * U;
-    const trackX = cx - trackW * 0.5;
-    const trackY = isCompactLandscape ? flatBottomY + 2.6 * U : flatBottomY + 4.8 * U;
-    const slant = 2.4 * U;
-
-    const trackPts = [
-      { x: trackX + slant * 0.5, y: trackY },
-      { x: trackX + trackW + slant * 0.5, y: trackY },
-      { x: trackX + trackW - slant * 0.5, y: trackY + trackH },
-      { x: trackX - slant * 0.5, y: trackY + trackH }
-    ];
-    tracePolygon(trackPts);
-    ctx.fillStyle = PALETTE.bevelInner;
-    ctx.fill();
-
-    // Progressive Accent Fill behind the slider handle
-    const handleW = 11.5 * U;
-    const travelW = trackW - handleW;
-    const fillW = Math.max(handleW, handleW + travelW * state.lockDragProgress);
-
-    tracePolygon([
-      { x: trackX + slant * 0.5, y: trackY },
-      { x: trackX + fillW + slant * 0.5, y: trackY },
-      { x: trackX + fillW - slant * 0.5, y: trackY + trackH },
-      { x: trackX - slant * 0.5, y: trackY + trackH }
-    ]);
-    ctx.fillStyle = state.lockDragProgress > 0.02 ? PALETTE.accent : PALETTE.bevelOuter;
-    ctx.fill();
-
-    // Track Label
-    if (state.lockDragProgress < 0.55) {
+    // 2. Small Light-Grey Lock Icon inside the center of the Miniature Rotor
+    const iconFade = Math.max(0, 1 - state.lockUnlockProgress * 1.4);
+    if (iconFade > 0.02) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - state.lockDragProgress / 0.55);
-      ctx.fillStyle = PALETTE.textMuted;
-      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
-      ctx.fillText('SLIDE TO UNLOCK ›››', cx + 4.5 * U, trackY + trackH * 0.52);
+      ctx.globalAlpha *= iconFade;
+      const s = rInner * 0.42;
+      const bodyW = s * 1.15;
+      const bodyH = s * 0.88;
+      const shackleR = s * 0.36;
+
+      ctx.strokeStyle = PALETTE.bevelOuter;
+      ctx.fillStyle = PALETTE.bevelOuter;
+      ctx.lineWidth = Math.max(1.4, 0.42 * U);
+      ctx.lineCap = 'round';
+
+      // Lock Shackle
+      ctx.beginPath();
+      ctx.arc(rotorCx, rotorCy - bodyH * 0.35, shackleR, Math.PI, 0, false);
+      ctx.lineTo(rotorCx + shackleR, rotorCy - bodyH * 0.08);
+      ctx.moveTo(rotorCx - shackleR, rotorCy - bodyH * 0.35);
+      ctx.lineTo(rotorCx - shackleR, rotorCy - bodyH * 0.08);
+      ctx.stroke();
+
+      // Lock Body
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(rotorCx - bodyW * 0.5, rotorCy - bodyH * 0.12, bodyW, bodyH, 0.45 * U);
+      } else {
+        ctx.rect(rotorCx - bodyW * 0.5, rotorCy - bodyH * 0.12, bodyW, bodyH);
+      }
+      ctx.fill();
+
+      // Keyhole cutout
+      ctx.fillStyle = PALETTE.bg;
+      ctx.beginPath();
+      ctx.arc(rotorCx, rotorCy + bodyH * 0.24, s * 0.11, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
-
-    // Draggable Hex-Slanted Handle
-    const hx = trackX + travelW * state.lockDragProgress;
-    tracePolygon([
-      { x: hx + slant * 0.5, y: trackY },
-      { x: hx + handleW + slant * 0.5, y: trackY },
-      { x: hx + handleW - slant * 0.5, y: trackY + trackH },
-      { x: hx - slant * 0.5, y: trackY + trackH }
-    ]);
-    ctx.fillStyle = state.isUnlockDragging ? PALETTE.accent : PALETTE.interactiveDark;
-    ctx.fill();
-
-    ctx.fillStyle = PALETTE.textLight;
-    ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText('››', hx + handleW * 0.5, trackY + trackH * 0.52);
-
-    state.unlockTrackBounds = {
-      x0: trackX,
-      x1: trackX + trackW,
-      handleW,
-      y0: trackY - 2.0 * U,
-      y1: trackY + trackH + 2.0 * U
-    };
 
     ctx.restore();
   }
 
   // =========================================================================
-  // NEW FEATURE 2: REAL-TIME CLOCK WITH ROTATING SECOND POLYGON
+  // REAL-TIME CLOCK: PURELY DIGITAL + SINGLE FILLED POLYGON ROTATING IN PLACE 1 CLICK/SEC
   // =========================================================================
   function drawRealTimeClockHud(cx, cy, rOuter, rInner, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
@@ -1463,54 +1474,35 @@
       ctx.fillText(dateLine, cx, flatTopY - 3.0 * U);
     }
 
-    // 1. Subtle 60-Second Perimeter Marker Ring inside the Hex Aperture
-    const dialTickR = rInner * 0.78;
-    for (let s = 0; s < 60; s += 5) {
-      const deg = -90 + s * 6;
-      const rad = (deg * Math.PI) / 180;
-      const isQuarter = s % 15 === 0;
-      const p0 = { x: cx + Math.cos(rad) * (dialTickR - (isQuarter ? 2.2 : 1.3) * U), y: cy + Math.sin(rad) * (dialTickR - (isQuarter ? 2.2 : 1.3) * U) };
-      const p1 = { x: cx + Math.cos(rad) * dialTickR, y: cy + Math.sin(rad) * dialTickR };
-      ctx.strokeStyle = isQuarter ? PALETTE.accent : PALETTE.bevelOuter;
-      ctx.lineWidth = Math.max(1.2, (isQuarter ? 0.45 : 0.25) * U);
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(p1.x, p1.y);
-      ctx.stroke();
-    }
+    // Purely Digital Large Lightweight Time Readout
+    ctx.textAlign = 'center';
+    const mainTimeSize = (isMobilePortrait ? 13.0 : isCompactLandscape ? 10.5 : 8.8) * U;
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `200 ${mainTimeSize}px "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif`;
+    ctx.fillText(`${hh}:${mm}`, cx, cy - 3.2 * U);
 
-    // 2. Small Polygon that rotates smoothly on every second tick!
-    const secOrbR = rInner * 0.64;
-    const secRad = ((state.secondPolygonAngle - 90) * Math.PI) / 180;
-    const polyX = cx + Math.cos(secRad) * secOrbR;
-    const polyY = cy + Math.sin(secRad) * secOrbR;
-    const polySize = (2.3 + state.secondTickPulse * 0.9) * U;
+    // Seconds + AM/PM Digital Line
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `300 ${2.5 * U}px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.fillText(`${ss}  ${ampm}`, cx, cy + 5.2 * U);
 
-    // Rotating 6-sided mini-hexagon aligned to the second angle
+    // Single Small Filled Polygon Rotating in Place One Click (60°) Per Second
+    const polyCenterY = cy + 12.2 * U;
+    const polyR = (2.35 + state.secondTickPulse * 0.45) * U;
     const miniHexPts = [];
     for (let v = 0; v < 6; v++) {
-      miniHexPts.push(hexPoint(polyX, polyY, polySize, state.secondPolygonAngle + v * 60));
+      miniHexPts.push(hexPoint(cx, polyCenterY, polyR, state.secondPolygonAngle + v * 60));
     }
     tracePolygon(miniHexPts);
     ctx.fillStyle = PALETTE.accent;
     ctx.fill();
 
-    // Pointer vertex notch on the rotating second polygon
-    const tipPt = hexPoint(polyX, polyY, polySize * 1.45, state.secondPolygonAngle - 90);
+    // Subtle facet notch inside the rotating polygon so every 60° click is clearly visible
+    const notchPt = hexPoint(cx, polyCenterY, polyR * 0.55, state.secondPolygonAngle - 90);
     ctx.beginPath();
-    ctx.arc(tipPt.x, tipPt.y, 0.65 * U, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.textDark;
+    ctx.arc(notchPt.x, notchPt.y, 0.42 * U, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.bg;
     ctx.fill();
-
-    // 3. Center Digital Time Readout
-    ctx.textAlign = 'center';
-    ctx.fillStyle = PALETTE.textDark;
-    ctx.font = `700 ${5.2 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText(`${hh}:${mm}`, cx, cy - 1.2 * U);
-
-    ctx.fillStyle = PALETTE.accent;
-    ctx.font = `700 ${2.3 * U}px "Segoe UI", sans-serif`;
-    ctx.fillText(`${ss} SEC // ${ampm}`, cx, cy + 4.4 * U);
 
     // Controls: Toggle 12H/24H & Return to Dial
     const slant = 1.8 * U;
@@ -1594,7 +1586,7 @@
   }
 
   // =========================================================================
-  // NEW FEATURE 3: ACTIVE INTERACTIVE CALENDAR INSIDE THE HEX APERTURE
+  // EXPANDED ACTIVE CALENDAR: FILLS THE HEX APERTURE & OUTER ROTOR MOVES MONTHS
   // =========================================================================
   function drawActiveCalendarHud(cx, cy, rOuter, rInner, alpha) {
     const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
@@ -1603,10 +1595,11 @@
       'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
       'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
     ];
-    const dayHeaders = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const dayHeaders = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
     const firstDayOfWeek = new Date(state.calYear, state.calMonth, 1).getDay();
     const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+    const totalWeeks = Math.ceil((firstDayOfWeek + daysInMonth) / 7);
     const today = new Date();
     const isCurrentMonth = today.getFullYear() === state.calYear && today.getMonth() === state.calMonth;
 
@@ -1621,70 +1614,67 @@
     if (!isCompactLandscape) {
       ctx.textAlign = 'center';
       ctx.fillStyle = PALETTE.textMuted;
-      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
-      ctx.fillText('ACTIVE SCHEDULE // LATTICE CALENDAR', cx, flatTopY - 6.6 * U);
+      ctx.font = `700 ${1.8 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText('ROTATE OUTER RING TO STEP MONTHS', cx, flatTopY - 6.6 * U);
 
       ctx.fillStyle = PALETTE.accent;
-      ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
+      ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
       ctx.fillText(eventNote, cx, flatTopY - 2.8 * U);
     }
 
-    // Month Navigation Bar inside Top of Hex Aperture
-    const navY = cy - rInner * 0.56;
+    // Expanded Month Title Bar near top flat edge of the Hex Aperture
+    const apothemIn = rInner * Math.sin(Math.PI / 3);
+    const navY = cy - apothemIn * 0.72;
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.textDark;
-    ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
+    ctx.font = `700 ${2.65 * U}px "Segoe UI", sans-serif`;
     ctx.fillText(`${monthNames[state.calMonth]} ${state.calYear}`, cx, navY);
 
-    const navR = 3.2 * U;
+    const navR = 3.8 * U;
     const prevX = cx - rInner * 0.44;
     const nextX = cx + rInner * 0.44;
     ctx.fillStyle = PALETTE.accent;
-    ctx.font = `700 ${2.6 * U}px "Segoe UI", sans-serif`;
+    ctx.font = `700 ${3.0 * U}px "Segoe UI", sans-serif`;
     ctx.fillText('‹', prevX, navY);
     ctx.fillText('›', nextX, navY);
 
     registerCircleHit('cal_prev_month', prevX, navY, navR, () => {
-      state.calMonth--;
-      if (state.calMonth < 0) {
-        state.calMonth = 11;
-        state.calYear--;
-      }
-      state.calSelectedDay = 1;
+      shiftCalendarMonth(-1);
+      state.calTargetRotorDeg -= 60;
     });
 
     registerCircleHit('cal_next_month', nextX, navY, navR, () => {
-      state.calMonth++;
-      if (state.calMonth > 11) {
-        state.calMonth = 0;
-        state.calYear++;
-      }
-      state.calSelectedDay = 1;
+      shiftCalendarMonth(1);
+      state.calTargetRotorDeg += 60;
     });
 
-    // 7-Column Calendar Grid fitted cleanly inside the hexagonal interior
-    const gridW = rInner * 1.18;
+    // Large 7-Column Calendar Grid filling the wide center of the Hex Aperture
+    const gridW = rInner * 1.46;
     const colW = gridW / 7;
-    const rowH = (rInner * 0.96) / 7;
+    const headerY = navY + 3.8 * U;
+    const gridTopY = headerY + 2.2 * U;
+    const gridBottomY = cy + apothemIn * 0.78;
+    const rowH = (gridBottomY - gridTopY) / Math.max(5, totalWeeks);
     const gridStartX = cx - gridW * 0.5;
-    const gridStartY = navY + 3.4 * U;
+    const slant = 0.75 * U;
 
     // Weekday Headers
     ctx.fillStyle = PALETTE.textMuted;
-    ctx.font = `700 ${1.55 * U}px "Segoe UI", sans-serif`;
+    ctx.font = `700 ${1.7 * U}px "Segoe UI", sans-serif`;
     for (let c = 0; c < 7; c++) {
-      ctx.fillText(dayHeaders[c], gridStartX + (c + 0.5) * colW, gridStartY);
+      ctx.fillText(dayHeaders[c], gridStartX + (c + 0.5) * colW, headerY);
     }
 
-    // Day Cells
+    // Large Beveled Day Cells
     for (let d = 1; d <= daysInMonth; d++) {
       const slot = firstDayOfWeek + (d - 1);
       const col = slot % 7;
       const row = Math.floor(slot / 7);
 
       const cellX = gridStartX + col * colW;
-      const cellY = gridStartY + (row + 0.65) * rowH;
-      const pad = 0.28 * U;
+      const cellY = gridTopY + row * rowH;
+      const padX = 0.38 * U;
+      const padY = 0.36 * U;
 
       const dKey = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const hasEvent = Boolean(state.calEvents[dKey]);
@@ -1692,30 +1682,30 @@
       const isToday = isCurrentMonth && d === today.getDate();
 
       const cellPts = [
-        { x: cellX + pad, y: cellY + pad },
-        { x: cellX + colW - pad, y: cellY + pad },
-        { x: cellX + colW - pad, y: cellY + rowH - pad },
-        { x: cellX + pad, y: cellY + rowH - pad }
+        { x: cellX + padX + slant * 0.5, y: cellY + padY },
+        { x: cellX + colW - padX + slant * 0.5, y: cellY + padY },
+        { x: cellX + colW - padX - slant * 0.5, y: cellY + rowH - padY },
+        { x: cellX + padX - slant * 0.5, y: cellY + rowH - padY }
       ];
 
-      if (isSelected || isToday || hasEvent) {
-        tracePolygon(cellPts);
-        ctx.fillStyle = isSelected
-          ? PALETTE.accent
-          : isToday
-            ? PALETTE.facetActive
-            : PALETTE.bevelOuter;
-        ctx.fill();
-      }
+      tracePolygon(cellPts);
+      ctx.fillStyle = isSelected
+        ? PALETTE.accent
+        : isToday
+          ? PALETTE.facetActive
+          : hasEvent
+            ? PALETTE.bevelOuter
+            : PALETTE.panelLight;
+      ctx.fill();
 
       ctx.fillStyle = (isSelected || isToday) ? PALETTE.textLight : PALETTE.textDark;
-      ctx.font = `700 ${1.6 * U}px "Segoe UI", sans-serif`;
-      ctx.fillText(String(d), cellX + colW * 0.5, cellY + rowH * 0.52);
+      ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(String(d), cellX + colW * 0.5, cellY + rowH * 0.5);
 
       if (hasEvent && !isSelected) {
         ctx.fillStyle = PALETTE.accent;
         ctx.beginPath();
-        ctx.arc(cellX + colW * 0.5, cellY + rowH - 0.75 * U, 0.42 * U, 0, Math.PI * 2);
+        ctx.arc(cellX + colW * 0.5, cellY + rowH - 1.05 * U, 0.52 * U, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1726,7 +1716,7 @@
     }
 
     // Side Panel in Compact Landscape or Bottom Button in Portrait
-    const slant = 1.8 * U;
+    const btnSlant = 1.8 * U;
     if (isCompactLandscape) {
       const panelX = cx + rOuter + 12 * U;
       const btnW = 36 * U;
@@ -1742,10 +1732,10 @@
       ctx.fillText(eventNote, panelX, cy - 6.6 * U);
 
       const retPts = [
-        { x: panelX + slant * 0.5, y: cy + 1.5 * U },
-        { x: panelX + btnW + slant * 0.5, y: cy + 1.5 * U },
-        { x: panelX + btnW - slant * 0.5, y: cy + 1.5 * U + btnH },
-        { x: panelX - slant * 0.5, y: cy + 1.5 * U + btnH }
+        { x: panelX + btnSlant * 0.5, y: cy + 1.5 * U },
+        { x: panelX + btnW + btnSlant * 0.5, y: cy + 1.5 * U },
+        { x: panelX + btnW - btnSlant * 0.5, y: cy + 1.5 * U + btnH },
+        { x: panelX - btnSlant * 0.5, y: cy + 1.5 * U + btnH }
       ];
       tracePolygon(retPts);
       ctx.fillStyle = PALETTE.interactiveDark;
@@ -1763,10 +1753,10 @@
       const btnH = 5.4 * U;
       const btnY = flatBottomY + 4.4 * U;
       const retPts = [
-        { x: cx - btnW * 0.5 + slant * 0.5, y: btnY },
-        { x: cx + btnW * 0.5 + slant * 0.5, y: btnY },
-        { x: cx + btnW * 0.5 - slant * 0.5, y: btnY + btnH },
-        { x: cx - btnW * 0.5 - slant * 0.5, y: btnY + btnH }
+        { x: cx - btnW * 0.5 + btnSlant * 0.5, y: btnY },
+        { x: cx + btnW * 0.5 + btnSlant * 0.5, y: btnY },
+        { x: cx + btnW * 0.5 - btnSlant * 0.5, y: btnY + btnH },
+        { x: cx - btnW * 0.5 - btnSlant * 0.5, y: btnY + btnH }
       ];
       tracePolygon(retPts);
       ctx.fillStyle = PALETTE.interactiveDark;
@@ -1784,7 +1774,7 @@
   }
 
   // =========================================================================
-  // NEW FEATURE 4: SCROLLABLE CONTENT FEED INSIDE SPLIT-JAW CONTAINER
+  // SCROLLABLE CONTENT FEED INSIDE SPLIT-JAW CONTAINER
   // =========================================================================
   function drawScrollableFeedHud(cx, cy, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
@@ -1796,7 +1786,6 @@
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.textBaseline = 'middle';
 
-    // Header
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
@@ -1806,7 +1795,6 @@
     ctx.font = `700 ${3.0 * U}px "Segoe UI", sans-serif`;
     ctx.fillText('SYSTEM EVENT STREAM', cx, cy - 17.2 * U);
 
-    // Scrollable Viewport Bounds
     const viewX = leftX;
     const viewY = cy - 13.8 * U;
     const viewW = deckW - 2.6 * U;
@@ -1825,7 +1813,6 @@
     state.maxScroll = Math.max(0, totalContentH - viewH);
     state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset));
 
-    // Clip and render scrolling rows
     ctx.save();
     ctx.beginPath();
     ctx.rect(viewX - slant, viewY, viewW + slant * 2, viewH);
@@ -1845,7 +1832,6 @@
       ctx.fillStyle = i % 2 === 0 ? PALETTE.panelLight : PALETTE.bevelInner;
       ctx.fill();
 
-      // Left accent tag stripe
       const stripeW = 1.4 * U;
       tracePolygon([
         { x: viewX + slant * 0.5, y: ry },
@@ -1856,7 +1842,6 @@
       ctx.fillStyle = i === 0 ? PALETTE.accent : PALETTE.facetActive;
       ctx.fill();
 
-      // Row Title & Timestamp
       ctx.textAlign = 'left';
       ctx.fillStyle = PALETTE.textDark;
       ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
@@ -1867,7 +1852,6 @@
       ctx.font = `700 ${1.6 * U}px "Segoe UI", monospace`;
       ctx.fillText(entry.time, viewX + viewW - 1.6 * U, ry + rowH * 0.34);
 
-      // Detail Line
       ctx.textAlign = 'left';
       ctx.fillStyle = PALETTE.textMuted;
       ctx.font = `400 ${1.65 * U}px "Segoe UI", sans-serif`;
@@ -1875,7 +1859,6 @@
     }
     ctx.restore();
 
-    // Vertical Scrollbar Track & Proportional Thumb on the right edge
     const sbX = leftX + deckW - 1.4 * U;
     ctx.fillStyle = PALETTE.bevelInner;
     ctx.fillRect(sbX, viewY, 1.1 * U, viewH);
@@ -1888,7 +1871,6 @@
     ctx.fillStyle = PALETTE.accent;
     ctx.fillRect(sbX, thumbY, 1.1 * U, thumbH);
 
-    // Return Button below scroll viewport
     const btnW = (isMobilePortrait ? 44 : 28) * U;
     const btnH = 5.0 * U;
     const btnY = viewY + viewH + 1.8 * U;
@@ -1913,7 +1895,7 @@
     ctx.restore();
   }
 
-  // NEW CONTENT CONTAINER: Hex-Aperture Spatial Radar Sweep
+  // Hex-Aperture Spatial Radar Sweep
   function drawRadarContainerHud(cx, cy, rOuter, rInner, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -2105,7 +2087,7 @@
     ctx.restore();
   }
 
-  // NEW CONTENT CONTAINER: Hex-Framed Cipher / Telemetry Stream Container
+  // Hex-Framed Cipher / Telemetry Stream Container
   function drawCipherContainerHud(cx, cy, rOuter, rInner, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -2237,7 +2219,7 @@
     ctx.restore();
   }
 
-  // NEW CONTENT CONTAINER: 6-Cell Unrolled Waveform / Equalizer Container
+  // 6-Cell Unrolled Waveform / Equalizer Container
   function drawWaveformContainerHud(cx, cy, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -2311,8 +2293,10 @@
     ctx.restore();
   }
 
-  // Top Minimal System Bar with Quick LOCK Pill
+  // Top Minimal System Bar (Hidden on Lock Screen so Lock Screen stays pure and uncrowded)
   function drawTopSystemBar() {
+    if (state.config === 'LOCK_SCREEN') return;
+
     const barY = (isMobilePortrait ? 4.2 : isCompactLandscape ? 4.6 : 3.4) * U;
     const op = OPERATORS[state.operatorIndex];
 
@@ -2363,7 +2347,7 @@
       }
     });
 
-    // 2. Quick LOCK Pill (Available whenever booted and unlocked)
+    // 2. Quick LOCK & FAULT Pills (Available whenever booted and unlocked)
     const activeUnlockedStates = !['OFF', 'STARTUP', 'SHUTDOWN', 'LOGIN', 'AUTH_SPIN', 'REBOOT', 'LOCK_SCREEN'].includes(state.config);
     if (activeUnlockedStates) {
       const lockW = 14.5 * U;
@@ -2385,7 +2369,6 @@
         engageLockScreen();
       });
 
-      // 3. FAULT Test Pill
       const faultW = 15.0 * U;
       const fx = lx - faultW - 1.4 * U;
       const faultPts = [
@@ -3301,6 +3284,8 @@
     } else if (item.action === 'CLOCK') {
       state.config = 'CLOCK_CONTAINER';
     } else if (item.action === 'CALENDAR') {
+      state.calRotorDeg = 0;
+      state.calTargetRotorDeg = 0;
       state.config = 'CALENDAR_CONTAINER';
     } else if (item.action === 'SCROLL_FEED') {
       state.scrollOffset = 0;
@@ -3547,20 +3532,30 @@
 
     state.ambientTime += dt;
 
-    // Real-time Second Polygon step rotation every second
+    // Single small filled polygon rotates in place 1 click (60°) per second
     const currSec = new Date().getSeconds();
     if (currSec !== state.lastSecond) {
       state.lastSecond = currSec;
+      state.secondTargetAngle += 60;
       state.secondTickPulse = 1.0;
     }
-    state.secondTickPulse = Math.max(0, state.secondTickPulse - dt * 3.5);
-    const targetSecAngle = currSec * 6;
-    const secDelta = shortestAngleDelta(state.secondPolygonAngle, targetSecAngle);
-    state.secondPolygonAngle += secDelta * Math.min(1, dt * 16);
+    state.secondTickPulse = Math.max(0, state.secondTickPulse - dt * 4.5);
+    state.secondPolygonAngle += (state.secondTargetAngle - state.secondPolygonAngle) * Math.min(1, dt * 18);
 
-    // Lock screen spring & feedback decay
-    if (!state.isUnlockDragging && state.lockDragProgress > 0) {
-      state.lockDragProgress = Math.max(0, state.lockDragProgress - dt * 3.4);
+    // Calendar Rotor spring snap
+    if (!state.isCalRotating) {
+      const calDiff = state.calTargetRotorDeg - state.calRotorDeg;
+      state.calRotorDeg += calDiff * Math.min(1, dt * 14);
+      if (Math.abs(calDiff) < 0.05) state.calRotorDeg = state.calTargetRotorDeg;
+    }
+
+    // Lock Screen Miniature Rotor spring return if released before unlock threshold
+    if (!state.isLockInteracting && state.config === 'LOCK_SCREEN') {
+      state.lockDragOffset.x *= Math.pow(0.001, dt);
+      state.lockDragOffset.y *= Math.pow(0.001, dt);
+      state.lockTargetRotDeg = 0;
+      state.lockRotDeg += (state.lockTargetRotDeg - state.lockRotDeg) * Math.min(1, dt * 14);
+      state.lockUnlockProgress = Math.max(0, state.lockUnlockProgress - dt * 3.5);
     }
     if (state.lockRejectShake > 0) {
       state.lockRejectShake = Math.max(0, state.lockRejectShake - dt * 3.2);
@@ -3732,9 +3727,9 @@
       drawErrorNotification(W * 0.5);
     }
 
-    canvas.style.cursor = (state.isDragging || state.isUnlockDragging || state.isScrollingFeed)
+    canvas.style.cursor = (state.isDragging || state.isLockInteracting || state.isCalRotating || state.isScrollingFeed)
       ? 'grabbing'
-      : (state.hoveredId ? 'pointer' : (state.config === 'DIAL' ? 'grab' : 'default'));
+      : (state.hoveredId ? 'pointer' : ((state.config === 'DIAL' || state.config === 'LOCK_SCREEN' || state.config === 'CALENDAR_CONTAINER') ? 'grab' : 'default'));
 
     requestAnimationFrame(render);
   }
@@ -3747,24 +3742,6 @@
     if (!track) return;
     const norm = Math.max(0, Math.min(1, (x - track.x0) / ((track.x1 - track.x0) || 1)));
     state.sliders[track.index].value = +norm.toFixed(2);
-  }
-
-  function updateUnlockSlider(clientX) {
-    if (!state.isUnlockDragging || !state.unlockTrackBounds) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const b = state.unlockTrackBounds;
-    const travel = Math.max(1, (b.x1 - b.x0) - b.handleW);
-    const prog = Math.max(0, Math.min(1, (x - b.x0 - b.handleW * 0.5) / travel));
-    state.lockDragProgress = prog;
-
-    if (prog >= 0.94) {
-      state.isUnlockDragging = false;
-      state.lockDragProgress = 0;
-      state.unlockFlash = 1.0;
-      state.config = 'DIAL';
-      spawnHexShockwave(PALETTE.accent, 1.75, 0.8);
-    }
   }
 
   function getHitAt(clientX, clientY) {
@@ -3785,6 +3762,11 @@
       e.preventDefault();
       state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset + e.deltaY * 0.65));
       state.scrollVelocity = 0;
+    } else if (state.config === 'CALENDAR_CONTAINER') {
+      e.preventDefault();
+      const step = e.deltaY > 0 ? 1 : -1;
+      shiftCalendarMonth(step);
+      state.calTargetRotorDeg += step * 60;
     }
   }, { passive: false });
 
@@ -3793,17 +3775,37 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    // Lock Screen Slide-to-Unlock interaction
-    if (state.config === 'LOCK_SCREEN' && state.unlockTrackBounds) {
-      const b = state.unlockTrackBounds;
-      if (x >= b.x0 - 2 * U && x <= b.x1 + 2 * U && y >= b.y0 && y <= b.y1) {
-        state.isUnlockDragging = true;
-        updateUnlockSlider(e.clientX);
+    // 1. LOCK SCREEN: Grab miniature rotor in lattice slot to ROTATE or PULL/MOVE to unlock
+    if (state.config === 'LOCK_SCREEN') {
+      const dist = Math.hypot(x - state.hubCx, y - state.hubCy);
+      if (dist <= state.cellR * 1.45) {
+        state.isLockInteracting = true;
+        // Touching the outer ring of the miniature rotor rotates it; touching the center pulls/moves it
+        state.lockInteractMode = dist >= state.cellR * 0.52 ? 'ROTATE' : 'PULL';
+        state.lockStartPointerAngle = (Math.atan2(y - state.hubCy, x - state.hubCx) * 180) / Math.PI;
+        state.lockStartRotDeg = state.lockRotDeg;
+        state.lockStartPointerPt = { x, y };
+        return;
+      } else {
+        state.lockRejectShake = 1.0;
         return;
       }
     }
 
-    // Scrollable Feed Touch/Mouse Drag
+    // 2. ACTIVE CALENDAR: Grab outer polygon border rotor to spin through months
+    if (state.config === 'CALENDAR_CONTAINER') {
+      const dist = Math.hypot(x - state.hubCx, y - state.hubCy);
+      const effCalR = state.hubR * (isCompactLandscape ? 1.03 : 1.11);
+      if (dist >= effCalR * 0.80 && dist <= effCalR * 1.18) {
+        state.isCalRotating = true;
+        state.calStartPointerAngle = (Math.atan2(y - state.hubCy, x - state.hubCx) * 180) / Math.PI;
+        state.calStartRotorDeg = state.calRotorDeg;
+        state.calLastDetentStep = Math.round(state.calRotorDeg / 60);
+        return;
+      }
+    }
+
+    // 3. SCROLLABLE FEED Touch/Mouse Drag
     if (state.config === 'SCROLL_FEED' && state.scrollViewport) {
       const sv = state.scrollViewport;
       if (x >= sv.x0 && x <= sv.x1 && y >= sv.y0 && y <= sv.y1) {
@@ -3838,14 +3840,56 @@
   });
 
   canvas.addEventListener('pointermove', e => {
-    if (state.isUnlockDragging) {
-      updateUnlockSlider(e.clientX);
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Lock Screen Miniature Rotor Interaction (Rotate OR Move/Pull to expand into standard dial)
+    if (state.isLockInteracting && state.config === 'LOCK_SCREEN') {
+      const dx = x - state.lockStartPointerPt.x;
+      const dy = y - state.lockStartPointerPt.y;
+      const pullDist = Math.hypot(dx, dy);
+
+      const currAngle = (Math.atan2(y - state.hubCy, x - state.hubCx) * 180) / Math.PI;
+      const rotDelta = shortestAngleDelta(state.lockStartPointerAngle, currAngle);
+
+      if (state.lockInteractMode === 'ROTATE') {
+        state.lockRotDeg = state.lockStartRotDeg + rotDelta;
+        const rotProg = Math.min(1, Math.abs(rotDelta) / 95);
+        const pullProg = Math.min(1, pullDist / (state.cellR * 1.9));
+        state.lockUnlockProgress = Math.max(rotProg, pullProg);
+        if (pullDist > state.cellR * 0.45) {
+          state.lockDragOffset = { x: dx * 0.45, y: dy * 0.45 };
+        }
+      } else {
+        state.lockDragOffset = { x: dx * 0.65, y: dy * 0.65 };
+        state.lockRotDeg = (pullDist / (state.cellR * 1.8)) * 90;
+        state.lockUnlockProgress = Math.min(1, pullDist / (state.cellR * 1.8));
+      }
+
+      if (state.lockUnlockProgress >= 0.96) {
+        completeUnlock();
+      }
+      return;
+    }
+
+    // Calendar Outer Polygon Rotor Dragging through Months
+    if (state.isCalRotating && state.config === 'CALENDAR_CONTAINER') {
+      const currAngle = (Math.atan2(y - state.hubCy, x - state.hubCx) * 180) / Math.PI;
+      const delta = shortestAngleDelta(state.calStartPointerAngle, currAngle);
+      state.calRotorDeg = state.calStartRotorDeg + delta;
+
+      const step = Math.round(state.calRotorDeg / 60);
+      if (step !== state.calLastDetentStep) {
+        const diffMonths = step - state.calLastDetentStep;
+        shiftCalendarMonth(diffMonths);
+        state.calLastDetentStep = step;
+        spawnHexShockwave(PALETTE.accent, 1.18, 0.35);
+      }
       return;
     }
 
     if (state.isScrollingFeed) {
-      const rect = canvas.getBoundingClientRect();
-      const y = e.clientY - rect.top;
       const dy = state.scrollLastY - y;
       state.scrollLastY = y;
       state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset + dy));
@@ -3862,9 +3906,6 @@
     state.hoveredId = hoverHit ? hoverHit.id : null;
 
     if (!state.isDragging) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
 
     const currentAngle = (Math.atan2(y - state.hubCy, x - state.hubCx) * 180) / Math.PI;
     const delta = shortestAngleDelta(state.dragStartAngle, currentAngle);
@@ -3878,8 +3919,16 @@
   });
 
   canvas.addEventListener('pointerup', e => {
-    if (state.isUnlockDragging) {
-      state.isUnlockDragging = false;
+    if (state.isLockInteracting) {
+      state.isLockInteracting = false;
+      state.lockInteractMode = null;
+      return;
+    }
+
+    if (state.isCalRotating) {
+      state.isCalRotating = false;
+      const snappedStep = Math.round(state.calRotorDeg / 60);
+      state.calTargetRotorDeg = snappedStep * 60;
       return;
     }
 
@@ -3914,7 +3963,9 @@
   });
 
   canvas.addEventListener('pointercancel', () => {
-    state.isUnlockDragging = false;
+    state.isLockInteracting = false;
+    state.lockInteractMode = null;
+    state.isCalRotating = false;
     state.isScrollingFeed = false;
     state.activeSliderId = null;
     state.isDragging = false;
