@@ -50,8 +50,8 @@
       bevelInner: '#dadce0',
       facetActive: '#888b91',
       panelLight: '#e8eaed',
-      frostedInterior: 'rgba(232, 234, 237, 0.48)',
-      frostedConfirm: 'rgba(224, 226, 230, 0.60)',
+      frostedInterior: 'rgba(232, 234, 237, 0.52)',
+      frostedConfirm: 'rgba(224, 226, 230, 0.64)',
       interactiveDark: '#75787e',
       interactivePressed: '#9a9da3',
       textDark: '#3c3f44',
@@ -67,8 +67,8 @@
       bevelInner: '#272b31',
       facetActive: '#5d6470',
       panelLight: '#1e2228',
-      frostedInterior: 'rgba(24, 27, 32, 0.68)',
-      frostedConfirm: 'rgba(20, 22, 27, 0.78)',
+      frostedInterior: 'rgba(24, 27, 32, 0.72)',
+      frostedConfirm: 'rgba(20, 22, 27, 0.80)',
       interactiveDark: '#4f5560',
       interactivePressed: '#68707e',
       textDark: '#e6e8ec',
@@ -104,20 +104,18 @@
     { id: 'OP-02', name: 'GUEST // FIELD', clearance: 'LVL-01' }
   ];
 
-  // Each sector also defines a distinct kinetic choreography ('FAN_CASCADE', 'PISTON_STEP', 'WING_UNFOLD')
+  // Sectors featuring new animated content containers & hex effects
   const SECTORS = [
     {
       label: 'TOOLS',
-      animStyle: 'FAN_CASCADE',
       items: [
-        { title: 'CONTROL DECK', sub: 'Interactive Sliders & Switches', action: 'CONTROLS', metric: 4 },
-        { title: 'MORSE XCVR', sub: 'Unrolled 6-Cell Signal Keyer', action: 'BAR', metric: 3 },
+        { title: 'CONTROL DECK', sub: 'Split-Jaw Sliders & Switches', action: 'CONTROLS', metric: 4 },
+        { title: 'SIGNAL MATRIX', sub: '6-Cell Waveform & Spectrum Container', action: 'WAVEFORM', metric: 5 },
         { title: 'VAULT LOCK', sub: 'Iris Shield Key Verification', action: 'IRIS', metric: 5 }
       ]
     },
     {
       label: 'SYSTEM',
-      animStyle: 'PISTON_STEP',
       items: [
         { title: 'CORE TELEMETRY', sub: 'Unrolled 6-Cell Load Track', action: 'BAR', metric: 4 },
         { title: 'SECTOR CLUSTER', sub: 'Honeycomb Tessellation View', action: 'CLUSTER', metric: 6 },
@@ -132,16 +130,9 @@
     },
     {
       label: 'VAULT',
-      animStyle: 'WING_UNFOLD',
       items: [
+        { title: 'CIPHER STREAM', sub: 'Hex-Framed Rotating Data Vault', action: 'CIPHER', metric: 6 },
         { title: 'AES-GCM SHIELD', sub: 'Radial Iris Vault Lock', action: 'IRIS', metric: 6 },
-        {
-          title: 'PURGE CACHE',
-          sub: 'Wipe Volatile Key Buffers',
-          action: 'CONFIRM',
-          pendingCmd: 'PURGE',
-          cmdDesc: 'ERASE VOLATILE SESSION KEYS & RE-INDEX BUFFERS?'
-        },
         {
           title: 'PARITY FAULT',
           sub: 'Simulate Bus Checksum Error',
@@ -153,10 +144,9 @@
     },
     {
       label: 'NODES',
-      animStyle: 'FAN_CASCADE',
       items: [
+        { title: 'RADAR SWEEP', sub: 'Hex-Aperture Spatial Telemetry Container', action: 'RADAR', metric: 5 },
         { title: 'CLIMATE & RIG', sub: 'Zone Sliders & Relay Controls', action: 'CONTROLS', metric: 5 },
-        { title: 'MMWAVE RADAR', sub: 'Zone Occupancy Telemetry', action: 'BAR', metric: 3 },
         {
           title: 'LINK DROP TEST',
           sub: 'Simulate Telemetry Timeout',
@@ -168,9 +158,8 @@
     },
     {
       label: 'MEDIA',
-      animStyle: 'PISTON_STEP',
       items: [
-        { title: 'MIXER & GAIN', sub: 'Analog Sliders & Mute Matrix', action: 'CONTROLS', metric: 5 },
+        { title: 'AUDIO SPECTRUM', sub: '6-Band Equalizer & Signal Container', action: 'WAVEFORM', metric: 4 },
         { title: 'GAIN LEVEL', sub: 'Unrolled 6-Stage Attenuator', action: 'BAR', metric: 4 },
         {
           title: 'REBOOT SYSTEM',
@@ -183,7 +172,6 @@
     },
     {
       label: 'CONFIG',
-      animStyle: 'WING_UNFOLD',
       items: [
         { title: 'SWITCH USER', sub: 'Return to Operator Login', action: 'LOGIN', metric: 6 },
         { title: 'HONEYCOMB MAP', sub: 'Expand All 6 Sector Nodes', action: 'CLUSTER', metric: 6 },
@@ -209,12 +197,14 @@
 
     // Continuous morph interpolators (0..1)
     dockMorph: 0,
-    dockPulseTime: 0,
     splitMorph: 0,
     unrollMorph: 0,
     irisMorph: 0,
     clusterMorph: 0,
     loginMorph: 0,
+    radarMorph: 0,
+    cipherMorph: 0,
+    waveMorph: 0,
 
     // Interactive Controls Page state
     sliders: [
@@ -227,6 +217,27 @@
     radioModeIndex: 1,
     controlToggles: [true, false],
     pulseFlash: 0,
+
+    // New Hex Effects state (Echo Shockwaves + Lattice Domino Ripples)
+    hexEffects: [],
+    latticeRipples: [],
+    ambientTime: 0,
+
+    // New Animated Content Container states
+    radarSweepDeg: 0,
+    radarPingActive: true,
+    radarContacts: [
+      { id: 'N-01', deg: 38, dist: 0.56, label: 'LIVING // OCCUPIED', active: true },
+      { id: 'N-02', deg: 152, dist: 0.72, label: 'OFFICE // IDLE', active: false },
+      { id: 'N-03', deg: 265, dist: 0.44, label: 'ENTRY // CLEAR', active: false },
+      { id: 'N-04', deg: 318, dist: 0.64, label: 'HVAC // SYNCED', active: true }
+    ],
+    cipherModeIndex: 0, // 0: RGC36 STREAM, 1: HEX DUMP, 2: KEY HASH
+    cipherTick: 0,
+    cipherRows: [],
+    waveBars: [0.45, 0.78, 0.62, 0.91, 0.54, 0.70],
+    waveTargetBars: [0.45, 0.78, 0.62, 0.91, 0.54, 0.70],
+    waveMode: 0, // 0: LIVE, 1: HOLD, 2: BOOST
 
     pendingCommand: 'SHUTDOWN',
     pendingTitle: 'SHUTDOWN',
@@ -374,6 +385,21 @@
     return diff;
   }
 
+  // Spawn expanding hexagonal shockwave + background honeycomb lattice ripple
+  function spawnHexShockwave(color = PALETTE.accent, maxScale = 1.55, duration = 0.72) {
+    state.hexEffects.push({
+      elapsed: 0,
+      duration,
+      maxScale,
+      color
+    });
+    state.latticeRipples.push({
+      elapsed: 0,
+      duration: duration * 1.35,
+      color
+    });
+  }
+
   function triggerSequence(mode) {
     state.config = mode;
     state.seqElapsed = 0;
@@ -385,9 +411,11 @@
       state.targetAngleDeg = 0;
       state.activeSectorIndex = 0;
       state.errorActive = false;
+      spawnHexShockwave(PALETTE.accent, 1.75, 0.9);
     }
     if (mode === 'AUTH_SPIN') {
       state.authSpinAngle = 0;
+      spawnHexShockwave(PALETTE.accent, 1.45, 0.75);
     }
   }
 
@@ -396,18 +424,50 @@
     state.errorElapsed = 0;
     state.errorCode = code || 'ERR 0x4F // BUS PARITY';
     state.errorDetail = detail || 'SECTOR 03 CHECKSUM MISMATCH DETECTED';
+    spawnHexShockwave(PALETTE.error, 1.65, 0.85);
   }
 
   function stepToSector(idx) {
+    if (idx !== state.activeSectorIndex) {
+      spawnHexShockwave(PALETTE.accent, 1.32, 0.52);
+    }
     const sectorBaseCenter = 90 + idx * 60;
     const desiredDial = normAngle360(90 - sectorBaseCenter);
     const delta = shortestAngleDelta(state.dialAngleDeg, desiredDial);
     state.targetAngleDeg = state.dialAngleDeg + delta;
     state.activeSectorIndex = idx;
-    state.dockMorph = 0; // Reset context menu entrance choreography on sector change
+    state.dockMorph = 0;
   }
 
-  // Lattice-Anchored Background Honeycomb Mesh
+  // Generate alphanumeric / hex telemetry rows for the Cipher Stream Container
+  function regenerateCipherRows() {
+    const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const hexChars = '0123456789ABCDEF';
+    const rows = [];
+    for (let r = 0; r < 5; r++) {
+      let line = '';
+      if (state.cipherModeIndex === 0) {
+        for (let c = 0; c < 18; c++) {
+          if (c > 0 && c % 6 === 0) line += ' ';
+          line += alphabet[Math.floor(Math.random() * alphabet.length)];
+        }
+      } else if (state.cipherModeIndex === 1) {
+        for (let c = 0; c < 6; c++) {
+          if (c > 0) line += ' ';
+          line += hexChars[Math.floor(Math.random() * 16)] + hexChars[Math.floor(Math.random() * 16)];
+        }
+      } else {
+        for (let c = 0; c < 16; c++) {
+          line += hexChars[Math.floor(Math.random() * 16)];
+        }
+      }
+      rows.push(line);
+    }
+    state.cipherRows = rows;
+  }
+  regenerateCipherRows();
+
+  // Lattice-Anchored Background Honeycomb Mesh with Interactive Wave-Ripple Illumination
   function drawHoneycombMesh(anchorX, anchorY, cellR) {
     const dx = cellR * 1.5;
     const dy = cellR * Math.sqrt(3);
@@ -435,6 +495,46 @@
       }
     }
     ctx.stroke();
+
+    // Draw expanding honeycomb cell ripples when shockwaves pass through the grid
+    if (state.latticeRipples.length > 0) {
+      const maxScreenDist = Math.hypot(W, H) * 0.65;
+      for (let w = 0; w < state.latticeRipples.length; w++) {
+        const rip = state.latticeRipples[w];
+        const t = rip.elapsed / rip.duration;
+        const waveFront = t * maxScreenDist;
+        const bandWidth = cellR * 1.9;
+
+        for (let c = minCol; c <= maxCol; c++) {
+          const cx = anchorX + c * dx;
+          const yOffset = (Math.abs(c) % 2) * (dy * 0.5);
+          for (let r = minRow; r <= maxRow; r++) {
+            const cy = anchorY + r * dy + yOffset;
+            const dist = Math.hypot(cx - anchorX, cy - anchorY);
+            if (dist < cellR * 1.2) continue;
+
+            const delta = Math.abs(dist - waveFront);
+            if (delta < bandWidth) {
+              const intensity = (1 - delta / bandWidth) * (1 - t) * 0.16;
+              if (intensity > 0.006) {
+                ctx.save();
+                ctx.globalAlpha = intensity;
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                  const p = hexPoint(cx, cy, cellR - 0.5 * U, i * 60);
+                  if (i === 0) ctx.moveTo(p.x, p.y);
+                  else ctx.lineTo(p.x, p.y);
+                }
+                ctx.closePath();
+                ctx.fillStyle = rip.color;
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   // True 60° Geometric Hexagon Segment Quads
@@ -570,6 +670,63 @@
     );
   }
 
+  // Animated Hex Echo Shockwaves & Perimeter Telemetry Ticks
+  function drawHexEffects(cx, cy, rOuter, dialDeg) {
+    // 1. Expanding Echo Hex Shockwaves
+    for (let i = 0; i < state.hexEffects.length; i++) {
+      const fx = state.hexEffects[i];
+      const t = fx.elapsed / fx.duration;
+      const p = easeOutCubic(t);
+      const waveR = lerp(rOuter * 0.96, rOuter * fx.maxScale, p);
+      const alpha = (1 - t) * 0.55;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = Math.max(1.2, (1 - t) * 0.7 * U);
+      ctx.beginPath();
+      for (let v = 0; v < 6; v++) {
+        const pt = hexPoint(cx, cy, waveR, 60 + v * 60 + dialDeg * 0.25);
+        if (v === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Subtle Vertex Bracket Ticks around the active Dial
+    const activeContainer = Math.max(
+      state.splitMorph,
+      state.unrollMorph,
+      state.irisMorph,
+      state.clusterMorph,
+      state.loginMorph,
+      state.radarMorph,
+      state.cipherMorph,
+      state.waveMorph
+    );
+    if (state.config === 'DIAL' && activeContainer < 0.15) {
+      const breath = 1 + 0.014 * Math.sin(state.ambientTime * 2.6);
+      const tickR = rOuter * 1.045 * breath;
+      ctx.save();
+      ctx.strokeStyle = PALETTE.bevelOuter;
+      ctx.lineWidth = Math.max(1.2, 0.32 * U);
+      for (let v = 0; v < 6; v++) {
+        const baseDeg = 60 + v * 60 + dialDeg;
+        const pCenter = hexPoint(cx, cy, tickR, baseDeg);
+        const pPrev = hexPoint(cx, cy, tickR, baseDeg - 5);
+        const pNext = hexPoint(cx, cy, tickR, baseDeg + 5);
+        ctx.beginPath();
+        ctx.moveTo(pPrev.x, pPrev.y);
+        ctx.lineTo(pCenter.x, pCenter.y);
+        ctx.lineTo(pNext.x, pNext.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Single Unified Hexagon Entity
   function drawUnifiedHexEntity(cx, cy, rTarget, cellR) {
     let shakeX = 0;
@@ -584,19 +741,26 @@
     const irisP = easeInOutCubic(state.irisMorph);
     const clusterP = easeInOutCubic(state.clusterMorph);
     const loginP = easeInOutCubic(state.loginMorph);
+    const radarP = easeInOutCubic(state.radarMorph);
+    const cipherP = easeInOutCubic(state.cipherMorph);
+    const waveP = easeInOutCubic(state.waveMorph);
     const dockP = state.dockMorph;
 
     const isAuthSpin = state.config === 'AUTH_SPIN';
     const authT = isAuthSpin ? Math.min(1, state.seqElapsed / state.authDuration) : 0;
 
-    const targetInnerRatio = lerp(0.75, 0.14, irisP);
-    const scaleFactor = lerp(1.0, 0.42, clusterP) * lerp(1.0, 0.78, loginP);
+    // Radar and Cipher expand the inner aperture slightly to house their animated content containers
+    const apertureExpansion = Math.max(radarP * 0.84, cipherP * 0.82);
+    const targetInnerRatio = lerp(lerp(0.75, 0.85, apertureExpansion), 0.14, irisP);
+    const scaleFactor = lerp(1.0, 0.42, clusterP)
+      * lerp(1.0, 0.78, loginP)
+      * lerp(1.0, 1.08, Math.max(radarP, cipherP));
     const maxGap = 1.35 * U;
     const insetTileR = cellR - 0.75 * U;
 
     let rOuter = rTarget * scaleFactor;
     let rInner = rOuter * targetInnerRatio;
-    let bevelSplit = 0.34;
+    let bevelSplit = lerp(0.34, 0.22, apertureExpansion);
     let gapWidth = maxGap * (1 - splitP) * (1 - irisP * 0.65);
     let showLabels = false;
     let showDots = false;
@@ -680,16 +844,20 @@
         return;
       }
     } else {
-      showLabels = splitP < 0.35 && unrollP < 0.35 && irisP < 0.35 && clusterP < 0.35 && loginP < 0.35;
-      showDots = splitP < 0.35 && unrollP < 0.45 && clusterP < 0.45;
+      const anyContainer = Math.max(splitP, unrollP, irisP, clusterP, loginP, radarP, cipherP, waveP);
+      showLabels = anyContainer < 0.35;
+      showDots = anyContainer < 0.35;
     }
+
+    // Draw Hex Echo Shockwaves & Perimeter Ticks behind the solid bezel
+    drawHexEffects(effCx, cy, rOuter, ringSpinDeg);
 
     // 1. HONEYCOMB CLUSTER SATELLITES
     if (clusterP > 0.02) {
       drawHoneycombSatellites(effCx, cy, rOuter, clusterP);
     }
 
-    // 2. FROSTED INTERIOR FIELD
+    // 2. FROSTED INTERIOR FIELD (Split-Jaw Containers)
     const maxSplitOffset = (isMobilePortrait ? 28.5 : 23.0) * U;
     const splitOffset = maxSplitOffset * splitP;
 
@@ -717,14 +885,29 @@
       ctx.restore();
     }
 
-    // 3. EXTRUDED BOTTOM DOCK CONTEXT MENU (with staggered kinetic animations)
-    const contextSuppression = Math.max(splitP, unrollP, irisP, clusterP, loginP);
+    // 2B. HEX-APERTURE INTERIOR CONTAINER BACKDROP (Radar Sweep & Cipher Stream)
+    if (apertureExpansion > 0.05) {
+      const innerHex = [];
+      for (let v = 0; v < 6; v++) {
+        innerHex.push(hexPoint(effCx, cy, rInner, 60 + v * 60 + ringSpinDeg));
+      }
+      ctx.save();
+      ctx.globalAlpha = apertureExpansion;
+      tracePolygon(innerHex);
+      ctx.fillStyle = PALETTE.frostedInterior;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. EXTRUDED BOTTOM DOCK CONTEXT MENU (Clean, no pulsing green line)
+    const contextSuppression = Math.max(splitP, unrollP, irisP, clusterP, loginP, radarP, cipherP, waveP);
     if (dockP > 0.02 && contextSuppression < 0.35) {
       drawExtrudedBottomDock(effCx, cy, rOuter, dockP * (1 - contextSuppression / 0.35));
     }
 
-    // 4. THE 6 CORE HEXAGON SEGMENTS
+    // 4. THE 6 CORE HEXAGON SEGMENTS (Also morph into the 6-band Waveform Container when waveP > 0)
     const segments = getTrueHexSegmentQuads(effCx, cy, rOuter, rInner, bevelSplit, gapWidth, ringSpinDeg);
+    const combinedTrackP = Math.max(unrollP, waveP);
 
     for (let i = 0; i < 6; i++) {
       const seg = segments[i];
@@ -742,11 +925,11 @@
       let iQuad = shiftPts(seg.innerQuad);
       let fQuad = shiftPts(seg.fullQuad);
 
-      if (unrollP > 0.001) {
+      if (combinedTrackP > 0.001) {
         const barCell = getUnrolledCellQuads(effCx, cy, i, bevelSplit);
-        oQuad = lerpQuad(oQuad, barCell.outerQuad, unrollP);
-        iQuad = lerpQuad(iQuad, barCell.innerQuad, unrollP);
-        fQuad = lerpQuad(fQuad, barCell.fullQuad, unrollP);
+        oQuad = lerpQuad(oQuad, barCell.outerQuad, combinedTrackP);
+        iQuad = lerpQuad(iQuad, barCell.innerQuad, combinedTrackP);
+        fQuad = lerpQuad(fQuad, barCell.fullQuad, combinedTrackP);
       }
 
       let isAuthLit = false;
@@ -758,6 +941,7 @@
       }
 
       const isBarFilled = unrollP > 0.5 && i < state.barLevel;
+      const isWavePeak = waveP > 0.5 && state.waveBars[i] > 0.78;
       const isIrisAccent = irisP > 0.6 && state.irisUnlocked;
       const isErrorEdge = state.errorActive && (i === 1 || i === 4);
       const isPulseFlash = state.pulseFlash > 0.05;
@@ -765,7 +949,7 @@
       tracePolygon(oQuad);
       if (isErrorEdge) {
         ctx.fillStyle = PALETTE.error;
-      } else if (isAuthHead || isIrisAccent || isPulseFlash) {
+      } else if (isAuthHead || isIrisAccent || isPulseFlash || isWavePeak) {
         ctx.fillStyle = PALETTE.accent;
       } else if (isAuthLit || isBottomDock || isBarFilled) {
         ctx.fillStyle = PALETTE.facetActive;
@@ -782,8 +966,21 @@
         ctx.fill();
       }
 
+      // Dynamic internal level meter inside each unrolled cell during WAVEFORM_CONTAINER
+      if (waveP > 0.45) {
+        const barCell = getUnrolledCellQuads(effCx, cy, i, bevelSplit);
+        const lvl = state.waveBars[i];
+        const meterQuad = lerpQuad(barCell.innerQuad, barCell.outerQuad, lvl);
+        ctx.save();
+        ctx.globalAlpha = (waveP - 0.45) / 0.55;
+        tracePolygon(meterQuad);
+        ctx.fillStyle = lvl > 0.78 ? PALETTE.accent : PALETTE.facetActive;
+        ctx.fill();
+        ctx.restore();
+      }
+
       if (showLabels) {
-        const labelAlpha = Math.max(0, 1 - Math.max(splitP, unrollP, irisP, clusterP, loginP) / 0.35);
+        const labelAlpha = Math.max(0, 1 - contextSuppression / 0.35);
         const midX = (oQuad[0].x + oQuad[1].x + oQuad[2].x + oQuad[3].x) * 0.25;
         const midY = (oQuad[0].y + oQuad[1].y + oQuad[2].y + oQuad[3].y) * 0.25;
         ctx.save();
@@ -812,10 +1009,18 @@
         const level = i + 1;
         registerPolyHit(`bar_cell_${level}`, fQuad, () => {
           state.barLevel = level;
+          spawnHexShockwave(PALETTE.accent, 1.25, 0.45);
+        });
+      } else if (state.config === 'WAVEFORM_CONTAINER') {
+        const bandIdx = i;
+        registerPolyHit(`wave_band_${bandIdx}`, fQuad, () => {
+          state.waveTargetBars[bandIdx] = 0.96;
+          state.waveBars[bandIdx] = 0.96;
         });
       } else if (state.config === 'IRIS_LOCK') {
         registerPolyHit(`iris_seg_${i}`, fQuad, () => {
           state.irisUnlocked = !state.irisUnlocked;
+          spawnHexShockwave(PALETTE.accent, 1.38, 0.55);
         });
       } else if (state.config === 'HONEYCOMB_GRID') {
         registerPolyHit(`cluster_core_${i}`, fQuad, () => {
@@ -880,7 +1085,7 @@
     }
 
     // Bottom Detent Marker Triangle at 90°
-    if (state.config === 'DIAL' && Math.max(splitP, unrollP, irisP, clusterP, loginP) < 0.2) {
+    if (state.config === 'DIAL' && contextSuppression < 0.2) {
       const flatY = cy + rOuter * Math.sin(Math.PI / 3);
       tracePolygon([
         { x: effCx - 1.7 * U, y: flatY + 2.6 * U },
@@ -893,7 +1098,7 @@
 
     // Center 6-Dot Orbital Ring
     if (showDots) {
-      const dotAlpha = Math.max(0, 1 - Math.max(splitP, unrollP, clusterP) / 0.35);
+      const dotAlpha = Math.max(0, 1 - contextSuppression / 0.35);
       ctx.save();
       ctx.globalAlpha = dotAlpha;
 
@@ -928,7 +1133,7 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      if (state.config === 'DIAL' && Math.max(splitP, unrollP, irisP, clusterP, loginP) < 0.15) {
+      if (state.config === 'DIAL' && contextSuppression < 0.15) {
         const stepBtnR = 4.2 * U;
         const leftX = effCx - rInner * 0.28;
         const rightX = effCx + rInner * 0.28;
@@ -950,6 +1155,7 @@
 
         registerCircleHit('hub_center_cluster', effCx, cy, rInner * 0.22, () => {
           state.config = 'HONEYCOMB_GRID';
+          spawnHexShockwave(PALETTE.accent, 1.4, 0.55);
         });
       } else {
         ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
@@ -958,12 +1164,12 @@
       ctx.restore();
     }
 
-    // 6. USER LOGIN & AUTHENTICATION SPIN HUD (includes CANCEL -> dormant minimized mode)
+    // 6. USER LOGIN & AUTHENTICATION SPIN HUD
     if (loginP > 0.45) {
       drawLoginAuthHud(effCx, cy, rOuter, (loginP - 0.45) / 0.55, isAuthSpin, authT);
     }
 
-    // 7. MODE-SPECIFIC HUD OVERLAYS
+    // 7. ANIMATED CONTENT CONTAINERS
     state.sliderTracks.length = 0;
     if (splitP > 0.55) {
       const interiorAlpha = (splitP - 0.55) / 0.45;
@@ -979,6 +1185,315 @@
     if (irisP > 0.55) {
       drawIrisLockHud(effCx, cy, rOuter, (irisP - 0.55) / 0.45);
     }
+    if (radarP > 0.55) {
+      drawRadarContainerHud(effCx, cy, rOuter, rInner, (radarP - 0.55) / 0.45);
+    }
+    if (cipherP > 0.55) {
+      drawCipherContainerHud(effCx, cy, rOuter, rInner, (cipherP - 0.55) / 0.45);
+    }
+    if (waveP > 0.55) {
+      drawWaveformContainerHud(effCx, cy, (waveP - 0.55) / 0.45);
+    }
+  }
+
+  // NEW CONTENT CONTAINER 1: Hex-Aperture Spatial Radar Sweep
+  function drawRadarContainerHud(cx, cy, rOuter, rInner, alpha) {
+    const sector = SECTORS[state.activeSectorIndex];
+    const item = sector.items[state.selectedItemIndex];
+    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
+    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
+    const maxScanR = rInner * 0.78;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Top Header
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${sector.label} // SPATIAL TELEMETRY`, cx, flatTopY - 6.8 * U);
+
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${3.2 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(item.title, cx, flatTopY - 3.0 * U);
+
+    // Clip radar sweep & range rings cleanly inside the hexagonal interior
+    ctx.save();
+    ctx.beginPath();
+    for (let v = 0; v < 6; v++) {
+      const pt = hexPoint(cx, cy, rInner * 0.96, 60 + v * 60);
+      if (v === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.closePath();
+    ctx.clip();
+
+    // Concentric Hex Range Rings
+    ctx.strokeStyle = PALETTE.bevelOuter;
+    ctx.lineWidth = Math.max(1, 0.25 * U);
+    [0.34, 0.68, 1.0].forEach(scale => {
+      ctx.beginPath();
+      for (let v = 0; v < 6; v++) {
+        const pt = hexPoint(cx, cy, maxScanR * scale, 60 + v * 60);
+        if (v === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    // Crosshair axes
+    ctx.beginPath();
+    ctx.moveTo(cx - maxScanR, cy);
+    ctx.lineTo(cx + maxScanR, cy);
+    ctx.moveTo(cx, cy - maxScanR);
+    ctx.lineTo(cx, cy + maxScanR);
+    ctx.stroke();
+
+    // Rotating Radar Sweep Sector Wedge
+    if (state.radarPingActive) {
+      const sweepRad = (state.radarSweepDeg * Math.PI) / 180;
+      const trailAngle = 0.65;
+      for (let s = 0; s < 10; s++) {
+        const frac = s / 10;
+        const aStart = sweepRad - trailAngle * (1 - frac);
+        const aEnd = sweepRad - trailAngle * (1 - (s + 1) / 10);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, maxScanR, aStart, aEnd);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.accent;
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * (0.04 + frac * 0.22);
+        ctx.fill();
+      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.strokeStyle = PALETTE.accent;
+      ctx.lineWidth = Math.max(1.5, 0.4 * U);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(sweepRad) * maxScanR, cy + Math.sin(sweepRad) * maxScanR);
+      ctx.stroke();
+    }
+
+    // Sensor Node Blips
+    for (let k = 0; k < state.radarContacts.length; k++) {
+      const c = state.radarContacts[k];
+      const rad = (c.deg * Math.PI) / 180;
+      const bx = cx + Math.cos(rad) * (maxScanR * c.dist);
+      const by = cy + Math.sin(rad) * (maxScanR * c.dist);
+
+      const angleDiff = Math.abs(shortestAngleDelta(state.radarSweepDeg, c.deg));
+      const pingBoost = state.radarPingActive && angleDiff < 38 ? (1 - angleDiff / 38) : 0;
+
+      ctx.beginPath();
+      ctx.arc(bx, by, (1.5 + pingBoost * 1.1) * U, 0, Math.PI * 2);
+      ctx.fillStyle = (c.active || pingBoost > 0.25) ? PALETTE.accent : PALETTE.facetActive;
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.textDark;
+      ctx.font = `700 ${1.55 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(c.id, bx, by - 2.3 * U);
+    }
+    ctx.restore();
+
+    // Bottom Control Row inside Container
+    const btnW = (isMobilePortrait ? 33 : 22) * U;
+    const btnH = 5.2 * U;
+    const btnY = flatBottomY + 4.4 * U;
+    const slant = 1.8 * U;
+
+    const pingPts = [
+      { x: cx - btnW - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx - btnW - 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(pingPts);
+    ctx.fillStyle = state.radarPingActive ? PALETTE.accent : PALETTE.bevelOuter;
+    ctx.fill();
+    ctx.fillStyle = state.radarPingActive ? (isDark ? '#121417' : PALETTE.textLight) : PALETTE.textLight;
+    ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(state.radarPingActive ? 'SWEEP: ON' : 'SWEEP: PAUSED', cx - btnW * 0.5 - 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('radar_toggle', pingPts, () => {
+      state.radarPingActive = !state.radarPingActive;
+      spawnHexShockwave(PALETTE.accent, 1.32, 0.5);
+    });
+
+    const retPts = [
+      { x: cx + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx + 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(retPts);
+    ctx.fillStyle = PALETTE.interactiveDark;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.fillText('RETURN DIAL', cx + btnW * 0.5 + 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('radar_return', retPts, () => {
+      state.config = 'DIAL';
+    });
+
+    ctx.restore();
+  }
+
+  // NEW CONTENT CONTAINER 2: Hex-Framed Cipher / Telemetry Stream Container
+  function drawCipherContainerHud(cx, cy, rOuter, rInner, alpha) {
+    const sector = SECTORS[state.activeSectorIndex];
+    const item = sector.items[state.selectedItemIndex];
+    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
+    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
+    const modeNames = ['RGC36 STREAM', 'HEX BUS DUMP', 'SHA-256 DIGEST'];
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${sector.label} // CRYPTO CONTAINER`, cx, flatTopY - 6.8 * U);
+
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${3.2 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(item.title, cx, flatTopY - 3.0 * U);
+
+    // Mode Badge inside top of interior hex
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = `700 ${1.75 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(modeNames[state.cipherModeIndex], cx, cy - rInner * 0.54);
+
+    // Animated Data Rows framed inside the hexagonal aperture
+    const rowSpacing = 4.1 * U;
+    const startY = cy - rowSpacing * 1.4;
+    for (let r = 0; r < state.cipherRows.length; r++) {
+      const ry = startY + r * rowSpacing;
+      const isCenterRow = r === 2;
+      ctx.fillStyle = isCenterRow ? PALETTE.textDark : PALETTE.textMuted;
+      ctx.font = `700 ${(isCenterRow ? 2.15 : 1.75) * U}px "Segoe UI", monospace`;
+      ctx.fillText(state.cipherRows[r], cx, ry);
+    }
+
+    // Bottom Interactive Buttons
+    const btnW = (isMobilePortrait ? 33 : 22) * U;
+    const btnH = 5.2 * U;
+    const btnY = flatBottomY + 4.4 * U;
+    const slant = 1.8 * U;
+
+    const cyclePts = [
+      { x: cx - btnW - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx - btnW - 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(cyclePts);
+    ctx.fillStyle = PALETTE.bevelOuter;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('RE-KEY STREAM', cx - btnW * 0.5 - 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('cipher_rekey', cyclePts, () => {
+      state.cipherModeIndex = (state.cipherModeIndex + 1) % modeNames.length;
+      regenerateCipherRows();
+      spawnHexShockwave(PALETTE.accent, 1.38, 0.55);
+    });
+
+    const retPts = [
+      { x: cx + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx + 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(retPts);
+    ctx.fillStyle = PALETTE.interactiveDark;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.fillText('RETURN DIAL', cx + btnW * 0.5 + 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('cipher_return', retPts, () => {
+      state.config = 'DIAL';
+    });
+
+    ctx.restore();
+  }
+
+  // NEW CONTENT CONTAINER 3: 6-Cell Unrolled Waveform / Equalizer Container
+  function drawWaveformContainerHud(cx, cy, alpha) {
+    const sector = SECTORS[state.activeSectorIndex];
+    const item = sector.items[state.selectedItemIndex];
+    const modeLabels = ['MODE: LIVE', 'MODE: HOLD', 'MODE: BOOST'];
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${2.0 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${sector.label} // 6-CELL SIGNAL CONTAINER`, cx, cy - 17.5 * U);
+
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${3.5 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(item.title, cx, cy - 12.2 * U);
+
+    // Frequency Band Labels under the 6 unrolled cells
+    const totalW = (isMobilePortrait ? 84 : 62) * U;
+    const cellGap = 0.85 * U;
+    const cellW = (totalW - cellGap * 5) / 6;
+    const startX = cx - totalW * 0.5;
+    const bands = ['60HZ', '240HZ', '1KHZ', '4KHZ', '12KHZ', 'PEAK'];
+
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${1.6 * U}px "Segoe UI", sans-serif`;
+    for (let i = 0; i < 6; i++) {
+      const bx = startX + i * (cellW + cellGap) + cellW * 0.5;
+      ctx.fillText(bands[i], bx, cy + 8.6 * U);
+    }
+
+    const btnW = (isMobilePortrait ? 36 : 24) * U;
+    const btnH = 5.4 * U;
+    const btnY = cy + 14.5 * U;
+    const slant = 2.0 * U;
+
+    const modePts = [
+      { x: cx - btnW - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx - 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx - btnW - 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(modePts);
+    ctx.fillStyle = state.waveMode === 2 ? PALETTE.accent : PALETTE.bevelOuter;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.font = `700 ${1.95 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(modeLabels[state.waveMode], cx - btnW * 0.5 - 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('wave_mode_btn', modePts, () => {
+      state.waveMode = (state.waveMode + 1) % 3;
+      spawnHexShockwave(PALETTE.accent, 1.3, 0.45);
+    });
+
+    const retPts = [
+      { x: cx + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U + slant * 0.5, y: btnY },
+      { x: cx + btnW + 1.2 * U - slant * 0.5, y: btnY + btnH },
+      { x: cx + 1.2 * U - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(retPts);
+    ctx.fillStyle = PALETTE.interactiveDark;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.fillText('ROLL INTO DIAL', cx + btnW * 0.5 + 1.2 * U, btnY + btnH * 0.52);
+
+    registerPolyHit('wave_return', retPts, () => {
+      state.config = 'DIAL';
+    });
+
+    ctx.restore();
   }
 
   // Top Minimal System Bar with Auto OS Theme Sync + Manual Switch
@@ -1024,13 +1539,10 @@
 
     registerPolyHit('top_theme_toggle', themePts, () => {
       if (userThemeOverride === null) {
-        // Flip away from current OS theme into manual override
         setTheme(!isDark, true);
       } else if (userThemeOverride !== colorSchemeQuery.matches) {
-        // Flip to the other manual state
         setTheme(!isDark, true);
       } else {
-        // Return to automatic OS sync
         userThemeOverride = null;
         setTheme(colorSchemeQuery.matches, false);
       }
@@ -1238,6 +1750,7 @@
 
     registerPolyHit('ctrl_pulse', pulsePts, () => {
       state.pulseFlash = 1.0;
+      spawnHexShockwave(PALETTE.accent, 1.85, 0.85);
     });
 
     const retX = leftX + togW + togGap;
@@ -1747,11 +2260,10 @@
     ctx.restore();
   }
 
-  // Extruded Bottom Dock Context Menu with Choreographed Entrance, Bevel-Crest Scan & Interactive Hover Detents
+  // Extruded Bottom Dock Context Menu (No pulsing line; clean staggered mechanical cascade)
   function drawExtrudedBottomDock(cx, cy, rOuter, p) {
     const sector = SECTORS[state.activeSectorIndex];
     const items = sector.items;
-    const style = sector.animStyle || 'FAN_CASCADE';
 
     const easeP = easeOutCubic(p);
     const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3) + 1.25 * U * easeP;
@@ -1765,7 +2277,7 @@
     ctx.save();
     ctx.globalAlpha = Math.min(1, p * 1.6);
 
-    // 1. Trapezoidal Manifold Neck
+    // Solid Trapezoidal Manifold Neck (no pulsing green line)
     tracePolygon([
       { x: cx - neckTopW * 0.5, y: neckY },
       { x: cx + neckTopW * 0.5, y: neckY },
@@ -1774,17 +2286,6 @@
     ]);
     ctx.fillStyle = PALETTE.bevelInner;
     ctx.fill();
-
-    // Animated telemetry conduit pulse traveling down the manifold neck
-    const conduitPhase = (state.dockPulseTime * 1.6) % 1;
-    const conduitW = lerp(neckTopW * 0.45, neckBotW * 0.65, conduitPhase);
-    const conduitY = neckY + neckH * conduitPhase;
-    ctx.strokeStyle = PALETTE.accent;
-    ctx.lineWidth = Math.max(1.2, 0.25 * U);
-    ctx.beginPath();
-    ctx.moveTo(cx - conduitW * 0.5, conduitY);
-    ctx.lineTo(cx + conduitW * 0.5, conduitY);
-    ctx.stroke();
 
     const baseCellW = (isMobilePortrait ? 82 : 56) * U;
     const cellH = (isMobilePortrait ? 7.4 : 6.2) * U;
@@ -1798,55 +2299,27 @@
       const isPressed = state.pressedId === hitId;
       const isHovered = state.hoveredId === hitId;
 
-      // Staggered item entrance progress (0..1)
       const staggerDelay = k * 0.14;
       const rawItemT = Math.max(0, Math.min(1, (p - staggerDelay) / (1 - staggerDelay)));
       const itemEase = easeOutBack(rawItemT);
       const itemAlpha = easeOutCubic(rawItemT);
 
-      // Choreographed geometric transforms per sector style
-      let cellW = baseCellW;
-      let offsetX = 0;
-      let by = startY + k * (cellH + cellGap);
-      let rowSlant = slant;
-
-      if (style === 'FAN_CASCADE') {
-        // Items unroll from the narrow neck width outward while fanning horizontally with alternating slant shear
-        cellW = lerp(neckTopW * 0.85, baseCellW, Math.min(1.04, itemEase));
-        const dir = k % 2 === 0 ? -1 : 1;
-        offsetX = (1 - Math.min(1, itemEase)) * dir * 8.5 * U;
-        by = lerp(neckY + neckH, startY + k * (cellH + cellGap), Math.min(1, itemEase));
-        rowSlant = slant * lerp(0.2, 1.0, itemAlpha);
-      } else if (style === 'PISTON_STEP') {
-        // Hydraulic vertical piston drop with mechanical rebound
-        cellW = baseCellW * lerp(0.92, 1.0, itemAlpha);
-        by = lerp(neckY, startY + k * (cellH + cellGap), itemEase);
-      } else {
-        // WING_UNFOLD: Symmetrical center-out horizontal blade deployment
-        cellW = baseCellW * Math.max(0.05, Math.min(1.03, itemEase));
-        by = lerp(neckY + neckH * 0.5, startY + k * (cellH + cellGap), itemAlpha);
-      }
-
-      // Interactive hover / press horizontal detent kick
-      if (isHovered && !isPressed) {
-        offsetX += 1.4 * U;
-      } else if (isPressed) {
-        offsetX += 0.6 * U;
-      }
+      const cellW = lerp(neckTopW * 0.88, baseCellW, Math.min(1.03, itemEase));
+      let offsetX = (isHovered && !isPressed) ? 1.4 * U : isPressed ? 0.6 * U : 0;
+      const by = lerp(neckY + neckH, startY + k * (cellH + cellGap), Math.min(1, itemEase));
 
       const bx = cx - cellW * 0.5 + offsetX;
 
       const pts = [
-        { x: bx + rowSlant * 0.5, y: by },
-        { x: bx + cellW + rowSlant * 0.5, y: by },
-        { x: bx + cellW - rowSlant * 0.5, y: by + cellH },
-        { x: bx - rowSlant * 0.5, y: by + cellH }
+        { x: bx + slant * 0.5, y: by },
+        { x: bx + cellW + slant * 0.5, y: by },
+        { x: bx + cellW - slant * 0.5, y: by + cellH },
+        { x: bx - slant * 0.5, y: by + cellH }
       ];
 
       ctx.save();
       ctx.globalAlpha = Math.min(1, p * 1.5) * itemAlpha;
 
-      // Main beveled row polygon
       tracePolygon(pts);
       ctx.fillStyle = isPressed
         ? PALETTE.interactivePressed
@@ -1855,24 +2328,12 @@
           : PALETTE.bevelOuter;
       ctx.fill();
 
-      // Subtle top bevel crest highlight that sweeps across on deploy
-      const crestH = cellH * 0.24;
-      tracePolygon([
-        { x: bx + rowSlant * 0.5, y: by },
-        { x: bx + cellW + rowSlant * 0.5, y: by },
-        { x: bx + cellW + rowSlant * 0.38, y: by + crestH },
-        { x: bx + rowSlant * 0.38, y: by + crestH }
-      ]);
-      ctx.fillStyle = isHovered ? PALETTE.bevelOuter : PALETTE.bevelInner;
-      ctx.fill();
-
-      // Left action-coded bevel cap
       const capW = (isHovered ? 3.0 : 2.2) * U;
       tracePolygon([
-        { x: bx + rowSlant * 0.5, y: by },
-        { x: bx + rowSlant * 0.5 + capW, y: by },
-        { x: bx - rowSlant * 0.5 + capW, y: by + cellH },
-        { x: bx - rowSlant * 0.5, y: by + cellH }
+        { x: bx + slant * 0.5, y: by },
+        { x: bx + slant * 0.5 + capW, y: by },
+        { x: bx - slant * 0.5 + capW, y: by + cellH },
+        { x: bx - slant * 0.5, y: by + cellH }
       ]);
       ctx.fillStyle = item.action === 'ERROR'
         ? PALETTE.error
@@ -1880,21 +2341,6 @@
           ? PALETTE.accent
           : PALETTE.interactiveDark;
       ctx.fill();
-
-      // Traveling optical scan glint on entrance
-      if (rawItemT > 0.15 && rawItemT < 0.92) {
-        const scanPos = (rawItemT - 0.15) / 0.77;
-        const glintX = bx + capW + (cellW - capW - 3 * U) * scanPos;
-        const glintW = 2.4 * U;
-        tracePolygon([
-          { x: glintX + rowSlant * 0.5, y: by },
-          { x: glintX + glintW + rowSlant * 0.5, y: by },
-          { x: glintX + glintW - rowSlant * 0.5, y: by + cellH },
-          { x: glintX - rowSlant * 0.5, y: by + cellH }
-        ]);
-        ctx.fillStyle = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.34)';
-        ctx.fill();
-      }
 
       if (itemAlpha > 0.45) {
         const textAlpha = (itemAlpha - 0.45) / 0.55;
@@ -1907,7 +2353,6 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(item.title, bx + capW + 2.2 * U, by + cellH * 0.52);
 
-        // Right-aligned action badge + directional chevron on hover
         const tagText = isHovered ? `${item.action} ›` : item.action;
         ctx.fillStyle = isHovered ? PALETTE.textLight : (isDark ? PALETTE.textDark : PALETTE.panelLight);
         ctx.font = `700 ${isMobilePortrait ? 1.85 * U : 1.55 * U}px "Segoe UI", sans-serif`;
@@ -1921,6 +2366,7 @@
       registerPolyHit(hitId, pts, () => {
         state.selectedItemIndex = k;
         state.barLevel = item.metric || 4;
+        spawnHexShockwave(PALETTE.accent, 1.42, 0.58);
 
         if (item.action === 'STARTUP') {
           triggerSequence('STARTUP');
@@ -1940,6 +2386,13 @@
           state.config = 'IRIS_LOCK';
         } else if (item.action === 'CLUSTER') {
           state.config = 'HONEYCOMB_GRID';
+        } else if (item.action === 'RADAR') {
+          state.config = 'RADAR_CONTAINER';
+        } else if (item.action === 'CIPHER') {
+          regenerateCipherRows();
+          state.config = 'CIPHER_CONTAINER';
+        } else if (item.action === 'WAVEFORM') {
+          state.config = 'WAVEFORM_CONTAINER';
         } else {
           state.config = 'CONTROLS_PAGE';
         }
@@ -1956,7 +2409,49 @@
 
     if (W === 0 || H === 0) resize();
 
-    state.dockPulseTime += dt;
+    state.ambientTime += dt;
+
+    // Advance active hex shockwaves & honeycomb lattice ripples
+    for (let i = state.hexEffects.length - 1; i >= 0; i--) {
+      state.hexEffects[i].elapsed += dt;
+      if (state.hexEffects[i].elapsed >= state.hexEffects[i].duration) {
+        state.hexEffects.splice(i, 1);
+      }
+    }
+    for (let i = state.latticeRipples.length - 1; i >= 0; i--) {
+      state.latticeRipples[i].elapsed += dt;
+      if (state.latticeRipples[i].elapsed >= state.latticeRipples[i].duration) {
+        state.latticeRipples.splice(i, 1);
+      }
+    }
+
+    // Update Radar Sweep animation
+    if (state.config === 'RADAR_CONTAINER' && state.radarPingActive) {
+      state.radarSweepDeg = (state.radarSweepDeg + dt * 115) % 360;
+    }
+
+    // Update Cipher Stream animation
+    if (state.config === 'CIPHER_CONTAINER') {
+      state.cipherTick += dt;
+      if (state.cipherTick >= 0.16) {
+        state.cipherTick = 0;
+        regenerateCipherRows();
+      }
+    }
+
+    // Update 6-Cell Waveform Equalizer animation
+    if (state.config === 'WAVEFORM_CONTAINER') {
+      for (let i = 0; i < 6; i++) {
+        if (state.waveMode !== 1) {
+          const boost = state.waveMode === 2 ? 0.35 : 0.0;
+          const target = Math.min(0.98, Math.max(0.14,
+            0.48 + boost + 0.34 * Math.sin(state.ambientTime * (4.2 + i * 0.9) + i * 1.3)
+          ));
+          state.waveTargetBars[i] = target;
+        }
+        state.waveBars[i] += (state.waveTargetBars[i] - state.waveBars[i]) * Math.min(1, dt * 12);
+      }
+    }
 
     if (state.errorActive) {
       state.errorElapsed += dt;
@@ -1980,6 +2475,7 @@
         state.activeSectorIndex = 0;
         state.dockMorph = 0;
         state.config = 'DIAL';
+        spawnHexShockwave(PALETTE.accent, 1.55, 0.7);
       }
     } else if (state.config === 'REBOOT') {
       state.seqElapsed += dt;
@@ -2008,9 +2504,11 @@
     const targetIris = state.config === 'IRIS_LOCK' ? 1 : 0;
     const targetCluster = state.config === 'HONEYCOMB_GRID' ? 1 : 0;
     const targetLogin = (state.config === 'LOGIN' || state.config === 'AUTH_SPIN') ? 1 : 0;
+    const targetRadar = state.config === 'RADAR_CONTAINER' ? 1 : 0;
+    const targetCipher = state.config === 'CIPHER_CONTAINER' ? 1 : 0;
+    const targetWave = state.config === 'WAVEFORM_CONTAINER' ? 1 : 0;
 
-    // Context menu deploys smoothly so its staggered choreography is clearly visible
-    const dockRate = targetDock > state.dockMorph ? Math.min(1, dt * 5.2) : Math.min(1, dt * 13);
+    const dockRate = targetDock > state.dockMorph ? Math.min(1, dt * 5.6) : Math.min(1, dt * 13);
     const rate = Math.min(1, dt * 11);
 
     state.dockMorph += (targetDock - state.dockMorph) * dockRate;
@@ -2021,6 +2519,9 @@
     state.irisMorph += (targetIris - state.irisMorph) * rate;
     state.clusterMorph += (targetCluster - state.clusterMorph) * rate;
     state.loginMorph += (targetLogin - state.loginMorph) * rate;
+    state.radarMorph += (targetRadar - state.radarMorph) * rate;
+    state.cipherMorph += (targetCipher - state.cipherMorph) * rate;
+    state.waveMorph += (targetWave - state.waveMorph) * rate;
 
     state.hitRegions.length = 0;
 
@@ -2147,6 +2648,7 @@
         state.targetAngleDeg = snappedStep * 60;
         state.activeSectorIndex = (((-snappedStep) % 6) + 6) % 6;
         state.dockMorph = 0;
+        spawnHexShockwave(PALETTE.accent, 1.32, 0.52);
         state.pressedId = null;
         return;
       }
