@@ -45,7 +45,7 @@
   const THEMES = {
     light: {
       bg: '#ffffff',
-      meshLine: '#eff1f4',
+      meshLine: '#f2f3f6',
       bevelOuter: '#bcbec2',
       bevelInner: '#dadce0',
       facetActive: '#888b91',
@@ -53,7 +53,7 @@
       frostedInterior: 'rgba(232, 234, 237, 0.48)',
       frostedConfirm: 'rgba(224, 226, 230, 0.60)',
       interactiveDark: '#75787e',
-      interactivePressed: '#46494e',
+      interactivePressed: '#9a9da3',
       textDark: '#3c3f44',
       textMuted: '#6c7076',
       textLight: '#ffffff',
@@ -62,7 +62,7 @@
     },
     dark: {
       bg: '#121417',
-      meshLine: '#1c1f24',
+      meshLine: '#1c1f25',
       bevelOuter: '#3c4149',
       bevelInner: '#272b31',
       facetActive: '#5d6470',
@@ -70,7 +70,7 @@
       frostedInterior: 'rgba(24, 27, 32, 0.68)',
       frostedConfirm: 'rgba(20, 22, 27, 0.78)',
       interactiveDark: '#4f5560',
-      interactivePressed: '#767e8c',
+      interactivePressed: '#68707e',
       textDark: '#e6e8ec',
       textMuted: '#8e949e',
       textLight: '#ffffff',
@@ -109,10 +109,10 @@
         { title: 'SECTOR CLUSTER', sub: 'Honeycomb Tessellation View', action: 'CLUSTER', metric: 6 },
         {
           title: 'SHUTDOWN',
-          sub: 'Collapse Core to Standby',
+          sub: 'Retract Core into Lattice',
           action: 'CONFIRM',
           pendingCmd: 'SHUTDOWN',
-          cmdDesc: 'HALT ALL SUBSYSTEMS & COLLAPSE CORE TO STANDBY?'
+          cmdDesc: 'HALT ALL SUBSYSTEMS & RETRACT CORE INTO LATTICE?'
         }
       ]
     },
@@ -169,13 +169,12 @@
       items: [
         { title: 'SWITCH USER', sub: 'Return to Operator Login', action: 'LOGIN', metric: 6 },
         { title: 'HONEYCOMB MAP', sub: 'Expand All 6 Sector Nodes', action: 'CLUSTER', metric: 6 },
-        { title: 'STARTUP TEST', sub: 'Full Cold Boot Sequence', action: 'STARTUP', metric: 6 }
+        { title: 'STARTUP TEST', sub: 'Full Lattice Emergence Boot', action: 'STARTUP', metric: 6 }
       ]
     }
   ];
 
   const state = {
-    // 'OFF' | 'STARTUP' | 'LOGIN' | 'AUTH_SPIN' | 'DIAL' | 'CONTROLS_PAGE' | 'CONFIRM_EXEC' | 'UNROLLED_BAR' | 'IRIS_LOCK' | 'HONEYCOMB_GRID' | 'REBOOT' | 'SHUTDOWN'
     config: 'OFF',
     seqElapsed: 0,
     startupDuration: 1.25,
@@ -190,7 +189,7 @@
     targetAngleDeg: 0,
     activeSectorIndex: 0,
 
-    // Continuous morph interpolators (0..1) driving the single hexagonal entity
+    // Continuous morph interpolators (0..1)
     dockMorph: 0,
     splitMorph: 0,
     unrollMorph: 0,
@@ -198,7 +197,7 @@
     clusterMorph: 0,
     loginMorph: 0,
 
-    // Interactive Controls Page state (3 draggable sliders + radio mode + latching toggles + pulse button)
+    // Interactive Controls Page state
     sliders: [
       { id: 'sl_gain', label: 'OUTPUT GAIN', value: 0.68, unit: '%' },
       { id: 'sl_bias', label: 'BEVEL BIAS', value: 0.42, unit: '%' },
@@ -206,16 +205,14 @@
     ],
     activeSliderId: null,
     sliderTracks: [],
-    radioModeIndex: 1, // 0: MAN, 1: AUTO, 2: LOCK
+    radioModeIndex: 1,
     controlToggles: [true, false],
     pulseFlash: 0,
 
-    // Pending command confirmation payload
     pendingCommand: 'SHUTDOWN',
     pendingTitle: 'SHUTDOWN',
-    pendingDesc: 'HALT ALL SUBSYSTEMS & COLLAPSE CORE TO STANDBY?',
+    pendingDesc: 'HALT ALL SUBSYSTEMS & RETRACT CORE INTO LATTICE?',
 
-    // Error notification banner / modal overlay driven by hex tremor
     errorActive: false,
     errorElapsed: 0,
     errorCode: 'ERR 0x4F // BUS PARITY',
@@ -228,6 +225,7 @@
     hubCx: 0,
     hubCy: 0,
     hubR: 100,
+    cellR: 33.3,
 
     selectedItemIndex: 0,
     barLevel: 4,
@@ -381,27 +379,28 @@
     state.activeSectorIndex = idx;
   }
 
-  // Faint Fixed Honeycomb Background Mesh
-  function drawHoneycombMesh() {
-    const hexR = 9.5 * U;
-    const dx = hexR * 1.5;
-    const dy = hexR * Math.sqrt(3);
-    const cols = Math.ceil(W / dx) + 2;
-    const rows = Math.ceil(H / dy) + 2;
-    const startX = (W % dx) * 0.5 - dx;
-    const startY = (H % dy) * 0.5 - dy;
+  // Lattice-Anchored Background Honeycomb Mesh
+  // Centered directly on (anchorX, anchorY) with cellR = rOuter / 3 so the standby tile docks 1:1 into the center cell
+  function drawHoneycombMesh(anchorX, anchorY, cellR) {
+    const dx = cellR * 1.5;
+    const dy = cellR * Math.sqrt(3);
+
+    const minCol = Math.floor((-anchorX - cellR) / dx) - 1;
+    const maxCol = Math.ceil((W - anchorX + cellR) / dx) + 1;
+    const minRow = Math.floor((-anchorY - dy) / dy) - 1;
+    const maxRow = Math.ceil((H - anchorY + dy) / dy) + 1;
 
     ctx.strokeStyle = PALETTE.meshLine;
-    ctx.lineWidth = Math.max(1, 0.25 * U);
+    ctx.lineWidth = Math.max(1.2, 0.35 * U);
     ctx.beginPath();
 
-    for (let c = 0; c < cols; c++) {
-      const cx = startX + c * dx;
-      const yOffset = (c % 2) * (dy * 0.5);
-      for (let r = 0; r < rows; r++) {
-        const cy = startY + r * dy + yOffset;
+    for (let c = minCol; c <= maxCol; c++) {
+      const cx = anchorX + c * dx;
+      const yOffset = (Math.abs(c) % 2) * (dy * 0.5);
+      for (let r = minRow; r <= maxRow; r++) {
+        const cy = anchorY + r * dy + yOffset;
         for (let i = 0; i < 6; i++) {
-          const p = hexPoint(cx, cy, hexR, i * 60);
+          const p = hexPoint(cx, cy, cellR, i * 60);
           if (i === 0) ctx.moveTo(p.x, p.y);
           else ctx.lineTo(p.x, p.y);
         }
@@ -508,50 +507,24 @@
     ctx.restore();
   }
 
-  // Standby Screen when OFF (initial state & after SHUTDOWN)
-  function drawStandbyCore(cx, cy) {
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
-    const r = (5.4 + pulse * 0.6) * U;
+  // Standby State: Clean, text-free solid slate tile nestled inside the center honeycomb cell with a crisp lattice inset gap
+  function drawStandbyRecessedCell(cx, cy, cellR) {
+    const isPressed = state.pressedId === 'power_on';
+    const insetGap = 0.75 * U;
+    const tileR = cellR - insetGap;
 
-    ctx.save();
-
-    const ringPts = [];
-    for (let i = 0; i < 6; i++) ringPts.push(hexPoint(cx, cy, r + (1.4 + pulse * 1.1) * U, 60 + i * 60));
-    tracePolygon(ringPts);
-    ctx.strokeStyle = isDark
-      ? `rgba(93, 100, 112, ${(0.65 - pulse * 0.35).toFixed(2)})`
-      : `rgba(188, 190, 194, ${(0.55 - pulse * 0.35).toFixed(2)})`;
-    ctx.lineWidth = Math.max(1.2, 0.35 * U);
-    ctx.stroke();
-
-    const outerPts = [];
-    const innerPts = [];
+    const tilePts = [];
     for (let i = 0; i < 6; i++) {
-      outerPts.push(hexPoint(cx, cy, r, 60 + i * 60));
-      innerPts.push(hexPoint(cx, cy, r * 0.64, 60 + i * 60));
+      tilePts.push(hexPoint(cx, cy, tileR, 60 + i * 60));
     }
 
-    tracePolygon(outerPts);
-    ctx.fillStyle = state.pressedId === 'power_on' ? PALETTE.interactivePressed : PALETTE.bevelOuter;
+    ctx.save();
+    tracePolygon(tilePts);
+    ctx.fillStyle = isPressed ? PALETTE.interactivePressed : PALETTE.bevelOuter;
     ctx.fill();
-
-    tracePolygon(innerPts);
-    ctx.fillStyle = state.pressedId === 'power_on' ? PALETTE.interactiveDark : PALETTE.bevelInner;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 1.35 * U, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.accent;
-    ctx.fill();
-
-    ctx.fillStyle = PALETTE.textMuted;
-    ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('SYSTEM STANDBY // TAP TO BEGIN', cx, cy + r + 5.2 * U);
     ctx.restore();
 
-    // Tap anywhere below the top bar to boot
+    // Tap the tile (or anywhere below the top bar) to boot
     registerPolyHit(
       'power_on',
       [
@@ -566,8 +539,8 @@
     );
   }
 
-  // Single Unified Hexagon Entity — Morphs continuously across all OS states
-  function drawUnifiedHexEntity(cx, cy, rTarget) {
+  // Single Unified Hexagon Entity — Rises from the exact 1x standby tile (cellR - insetGap) to full 3x dial (rTarget)
+  function drawUnifiedHexEntity(cx, cy, rTarget, cellR) {
     let shakeX = 0;
     if (state.errorActive && state.errorElapsed < 0.55) {
       const decay = 1 - state.errorElapsed / 0.55;
@@ -589,6 +562,7 @@
     const targetInnerRatio = lerp(0.75, 0.14, irisP);
     const scaleFactor = lerp(1.0, 0.42, clusterP) * lerp(1.0, 0.78, loginP);
     const maxGap = 1.35 * U;
+    const insetTileR = cellR - 0.75 * U;
 
     let rOuter = rTarget * scaleFactor;
     let rInner = rOuter * targetInnerRatio;
@@ -605,9 +579,10 @@
 
     if (state.config === 'STARTUP') {
       const t = Math.min(1, state.seqElapsed / state.startupDuration);
-      if (t < 0.28) {
-        const p = easeOutCubic(t / 0.28);
-        rOuter = rTarget * (0.18 + 0.40 * p);
+      if (t < 0.22) {
+        // Stage 1: Solid tile lifts smoothly from its exact recessed size (insetTileR) to fill the full cellR
+        const p = easeOutCubic(t / 0.22);
+        rOuter = lerp(insetTileR, cellR * 1.15, p);
         const solidPts = [];
         for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, cy, rOuter, 60 + i * 60));
         tracePolygon(solidPts);
@@ -615,18 +590,21 @@
         ctx.fill();
         return;
       } else if (t < 0.56) {
-        const p = easeInOutCubic((t - 0.28) / 0.28);
-        rOuter = rTarget * (0.58 + 0.42 * p);
+        // Stage 2: Expands from 1.15x out to full 3x lattice ring while opening inner aperture
+        const p = easeInOutCubic((t - 0.22) / 0.34);
+        rOuter = lerp(cellR * 1.15, rTarget, p);
         rInner = rOuter * (0.75 * p);
         bevelSplit = 0;
         gapWidth = 0;
       } else if (t < 0.78) {
+        // Stage 3: Inner bevel steps into place
         const p = easeOutCubic((t - 0.56) / 0.22);
         rOuter = rTarget;
         rInner = rTarget * 0.75;
         bevelSplit = 0.34 * p;
         gapWidth = 0;
       } else {
+        // Stage 4: 6 radial gaps cleave open & orbital dots ignite
         const p = easeOutCubic((t - 0.78) / 0.22);
         rOuter = rTarget;
         rInner = rTarget * 0.75;
@@ -653,21 +631,24 @@
       statusTag = 'REBOOT';
     } else if (state.config === 'SHUTDOWN') {
       const t = Math.min(1, state.seqElapsed / state.shutdownDuration);
-      if (t < 0.30) {
-        const p = easeInOutCubic(t / 0.30);
+      if (t < 0.28) {
+        // Stage 1: Close 6 radial gaps and flatten bevels into a solid hex ring
+        const p = easeInOutCubic(t / 0.28);
         rOuter = rTarget;
         rInner = rTarget * 0.75;
         bevelSplit = 0.34 * (1 - p);
         gapWidth = maxGap * (1 - p);
-      } else if (t < 0.65) {
-        const p = easeInOutCubic((t - 0.30) / 0.35);
-        rOuter = rTarget * (1 - 0.42 * p);
+      } else if (t < 0.76) {
+        // Stage 2: Contract from 3x dial radius down to 1x center background cell
+        const p = easeInOutCubic((t - 0.28) / 0.48);
+        rOuter = lerp(rTarget, cellR * 1.05, p);
         rInner = rOuter * 0.75 * (1 - p);
         bevelSplit = 0;
         gapWidth = 0;
       } else {
-        const p = easeInOutCubic((t - 0.65) / 0.35);
-        rOuter = rTarget * 0.58 * (1 - 0.86 * p);
+        // Stage 3: Settle flush as the solid matte slate tile inside the center lattice cell
+        const p = easeOutCubic((t - 0.76) / 0.24);
+        rOuter = lerp(cellR * 1.05, insetTileR, p);
         const solidPts = [];
         for (let i = 0; i < 6; i++) solidPts.push(hexPoint(effCx, cy, rOuter, 60 + i * 60));
         tracePolygon(solidPts);
@@ -685,7 +666,7 @@
       drawHoneycombSatellites(effCx, cy, rOuter, clusterP);
     }
 
-    // 2. FROSTED INTERIOR FIELD (When ring splits into top & bottom jaws for CONTROLS_PAGE or CONFIRM_EXEC)
+    // 2. FROSTED INTERIOR FIELD
     const maxSplitOffset = (isMobilePortrait ? 28.5 : 23.0) * U;
     const splitOffset = maxSplitOffset * splitP;
 
@@ -819,7 +800,7 @@
       }
     }
 
-    // 5. CLEAN HORIZONTAL EQUATOR CAPS (For CONTROLS_PAGE & CONFIRM_EXEC modes)
+    // 5. CLEAN HORIZONTAL EQUATOR CAPS
     if (splitP > 0.15) {
       const capAlpha = Math.min(1, (splitP - 0.15) / 0.45);
       const rMid = rOuter - (rOuter - rInner) * (1 - bevelSplit);
@@ -976,7 +957,7 @@
     }
   }
 
-  // Top Minimal System Bar — Available in all active modes (including OFF) for Theme & Fault testing
+  // Top Minimal System Bar
   function drawTopSystemBar() {
     const barY = (isMobilePortrait ? 4.2 : 3.4) * U;
     const op = OPERATORS[state.operatorIndex];
@@ -984,11 +965,12 @@
     ctx.save();
     ctx.textBaseline = 'middle';
 
-    ctx.fillStyle = PALETTE.textMuted;
-    ctx.font = `700 ${1.8 * U}px "Segoe UI", sans-serif`;
-    ctx.textAlign = 'left';
-    const leftLabel = state.config === 'OFF' ? 'SYS // STANDBY' : `${op.id} // ${op.clearance}`;
-    ctx.fillText(leftLabel, 4.0 * U, barY);
+    if (state.config !== 'OFF') {
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.8 * U}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${op.id} // ${op.clearance}`, 4.0 * U, barY);
+    }
 
     const slant = 1.4 * U;
     const pillH = 4.2 * U;
@@ -1041,7 +1023,7 @@
     ctx.restore();
   }
 
-  // Interactive Controls Page inside Split Jaws: 3 Draggable Beveled Sliders + Radio Strip + Latching & Momentary Buttons
+  // Interactive Controls Page inside Split Jaws
   function drawControlsPageHud(cx, cy, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -1051,7 +1033,6 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Header
     ctx.fillStyle = PALETTE.textMuted;
     ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
     ctx.fillText(`${sector.label} // CONTROL DECK`, cx, cy - 22.8 * U);
@@ -1064,7 +1045,6 @@
     const leftX = cx - deckW * 0.5;
     const slant = 1.8 * U;
 
-    // 1. THREE DRAGGABLE BEVELED SLIDERS
     const sliderRowH = 6.8 * U;
     const startSlY = cy - 14.5 * U;
 
@@ -1072,7 +1052,6 @@
       const sl = state.sliders[s];
       const sy = startSlY + s * sliderRowH;
 
-      // Label + Live Percentage Readout
       ctx.fillStyle = PALETTE.textMuted;
       ctx.font = `700 ${1.75 * U}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'left';
@@ -1082,7 +1061,6 @@
       ctx.textAlign = 'right';
       ctx.fillText(`${Math.round(sl.value * 100)}${sl.unit}`, leftX + deckW - 0.6 * U, sy + 1.1 * U);
 
-      // Slanted Beveled Slider Track
       const trackY = sy + 2.6 * U;
       const trackH = 2.8 * U;
 
@@ -1096,7 +1074,6 @@
       ctx.fillStyle = PALETTE.bevelInner;
       ctx.fill();
 
-      // Active Fill Bar
       const fillW = Math.max(slant, deckW * sl.value);
       const fillPts = [
         { x: leftX + slant * 0.5, y: trackY },
@@ -1108,7 +1085,6 @@
       ctx.fillStyle = state.activeSliderId === sl.id ? PALETTE.accent : PALETTE.facetActive;
       ctx.fill();
 
-      // Subtle 10-step tick dividers
       ctx.strokeStyle = PALETTE.bg;
       ctx.lineWidth = Math.max(1, 0.2 * U);
       for (let t = 1; t < 10; t++) {
@@ -1119,7 +1095,6 @@
         ctx.stroke();
       }
 
-      // Sliding Chamfered Thumb Cap
       const thumbW = 2.4 * U;
       const thumbH = trackH + 1.1 * U;
       const thumbX = leftX + sl.value * (deckW - thumbW);
@@ -1133,7 +1108,6 @@
       ctx.fillStyle = PALETTE.accent;
       ctx.fill();
 
-      // Register continuous drag track bounds
       state.sliderTracks.push({
         id: sl.id,
         index: s,
@@ -1144,7 +1118,6 @@
       });
     }
 
-    // 2. 3-WAY RADIO BUTTON GROUP (MAN / AUTO / LOCK)
     const radioY = cy + 6.8 * U;
     const radioH = 4.6 * U;
     const radioGap = 1.0 * U;
@@ -1175,7 +1148,6 @@
       });
     }
 
-    // 3. TWO LATCHING TOGGLE BUTTONS (BUS SYNC & SAFEGUARD)
     const togY = radioY + radioH + 1.3 * U;
     const togH = 4.6 * U;
     const togGap = 1.4 * U;
@@ -1195,7 +1167,6 @@
       ctx.fillStyle = isOn ? PALETTE.bevelOuter : PALETTE.panelLight;
       ctx.fill();
 
-      // Status indicator pip
       ctx.fillStyle = isOn ? PALETTE.accent : PALETTE.textMuted;
       ctx.fillRect(tx + 2.2 * U, togY + 1.4 * U, 1.8 * U, togH - 2.8 * U);
 
@@ -1210,7 +1181,6 @@
       });
     }
 
-    // 4. BOTTOM ACTION ROW: MOMENTARY PULSE BUTTON + RETURN DIAL
     const actY = togY + togH + 1.5 * U;
     const actH = 5.2 * U;
 
@@ -1252,7 +1222,7 @@
     ctx.restore();
   }
 
-  // Error Notification Banner (Chamfered industrial alert with Acknowledge latch)
+  // Error Notification Banner
   function drawErrorNotification(cx) {
     const t = Math.min(1, state.errorElapsed / 0.25);
     const p = easeOutCubic(t);
@@ -1274,7 +1244,6 @@
     ctx.fillStyle = isDark ? '#1e2228' : '#3c3f44';
     ctx.fill();
 
-    // Left Crimson Alert Bar
     const barW = 2.4 * U;
     tracePolygon([
       { x: x + slant * 0.5, y },
@@ -1703,7 +1672,7 @@
     ctx.restore();
   }
 
-  // Extruded Bottom Dock Cradle — Physically grows out of the active bottom segment
+  // Extruded Bottom Dock Cradle
   function drawExtrudedBottomDock(cx, cy, rOuter, p) {
     const sector = SECTORS[state.activeSectorIndex];
     const items = sector.items;
@@ -1881,28 +1850,28 @@
 
     state.hitRegions.length = 0;
 
-    ctx.fillStyle = PALETTE.bg;
-    ctx.fillRect(0, 0, W, H);
-    drawHoneycombMesh();
-
     const rOuter = isMobilePortrait ? 45.0 * U : isLandscape ? 25 * U : 27 * U;
+    const cellR = rOuter / 3; // Exact 1:3 lattice registration
     const cx = W * 0.5;
-    const cy = state.config === 'OFF'
-      ? H * 0.48
-      : isMobilePortrait
-        ? ((state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC') ? H * 0.48 : H * 0.35)
-        : H * 0.46;
+    const cy = isMobilePortrait
+      ? ((state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC') ? H * 0.48 : H * 0.35)
+      : H * 0.46;
 
     state.hubCx = cx;
     state.hubCy = cy;
     state.hubR = rOuter;
+    state.cellR = cellR;
+
+    ctx.fillStyle = PALETTE.bg;
+    ctx.fillRect(0, 0, W, H);
+    drawHoneycombMesh(cx, cy, cellR);
 
     canvas.style.cursor = state.config === 'OFF' ? 'pointer' : (state.isDragging ? 'grabbing' : 'grab');
 
     if (state.config === 'OFF') {
-      drawStandbyCore(cx, cy);
+      drawStandbyRecessedCell(cx, cy, cellR);
     } else {
-      drawUnifiedHexEntity(cx, cy, rOuter);
+      drawUnifiedHexEntity(cx, cy, rOuter, cellR);
     }
 
     drawTopSystemBar();
@@ -1941,7 +1910,6 @@
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    // Check interactive sliders first when CONTROLS_PAGE is active
     if (state.config === 'CONTROLS_PAGE') {
       for (let i = 0; i < state.sliderTracks.length; i++) {
         const tr = state.sliderTracks[i];
