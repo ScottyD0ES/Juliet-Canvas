@@ -50,8 +50,8 @@
       bevelInner: '#dadce0',
       facetActive: '#888b91',
       panelLight: '#e8eaed',
-      frostedInterior: 'rgba(232, 234, 237, 0.52)',
-      frostedConfirm: 'rgba(224, 226, 230, 0.64)',
+      frostedInterior: 'rgba(232, 234, 237, 0.56)',
+      frostedConfirm: 'rgba(224, 226, 230, 0.68)',
       interactiveDark: '#75787e',
       interactivePressed: '#9a9da3',
       textDark: '#3c3f44',
@@ -67,8 +67,8 @@
       bevelInner: '#272b31',
       facetActive: '#5d6470',
       panelLight: '#1e2228',
-      frostedInterior: 'rgba(24, 27, 32, 0.72)',
-      frostedConfirm: 'rgba(20, 22, 27, 0.80)',
+      frostedInterior: 'rgba(24, 27, 32, 0.74)',
+      frostedConfirm: 'rgba(20, 22, 27, 0.84)',
       interactiveDark: '#4f5560',
       interactivePressed: '#68707e',
       textDark: '#e6e8ec',
@@ -104,20 +104,34 @@
     { id: 'OP-02', name: 'GUEST // FIELD', clearance: 'LVL-01' }
   ];
 
+  // Sample Scrollable Telemetry Log Entries
+  const LOG_FEED_ENTRIES = [
+    { time: '06:02:41', code: 'SYS // 01', title: 'LATTICE SYNC NOMINAL', detail: 'All 6 hexagonal bus sectors locked at 60Hz' },
+    { time: '05:58:14', code: 'NET // 04', title: 'NODE N-01 HEARTBEAT', detail: 'Living zone mmWave sensor verified (14ms)' },
+    { time: '05:45:09', code: 'SEC // 03', title: 'RGC36 KEY ROTATION', detail: '36-char quad permutation entropy verified' },
+    { time: '05:31:52', code: 'PWR // 02', title: 'SOLAR INPUT STANDBY', detail: 'Array voltage 0.4V // Battery reserve 98%' },
+    { time: '05:12:30', code: 'ENV // 04', title: 'HVAC CURFEW PROFILE', detail: 'Dual ductless zones holding 68.0°F target' },
+    { time: '04:49:18', code: 'NAS // 05', title: 'ARRAY PARITY SCRUB', detail: '5x6TB ZFS pool clean // 0 block errors' },
+    { time: '04:15:00', code: 'CLK // 01', title: 'NTP STRATUM-1 DRIFT', detail: 'Local oscillator offset corrected (+0.3ms)' },
+    { time: '03:40:27', code: 'SHD // 03', title: 'IRIS SHIELD ARMED', detail: 'Touch interlock guard policy active' },
+    { time: '03:11:05', code: 'UI  // 06', title: 'PALETTE AUTO-SYNC', detail: 'Matched OS color scheme profile' },
+    { time: '02:45:50', code: 'SYS // 00', title: 'KERNEL WATCHDOG PING', detail: 'Frame budget steady at 16.6ms' }
+  ];
+
   const SECTORS = [
     {
       label: 'TOOLS',
       items: [
         { title: 'CONTROL DECK', sub: 'Split-Jaw Sliders & Switches', action: 'CONTROLS', metric: 4 },
-        { title: 'SIGNAL MATRIX', sub: '6-Cell Waveform & Spectrum Container', action: 'WAVEFORM', metric: 5 },
-        { title: 'VAULT LOCK', sub: 'Iris Shield Key Verification', action: 'IRIS', metric: 5 }
+        { title: 'CHRONOGRAPH', sub: 'Real-Time Clock & Second Polygon', action: 'CLOCK', metric: 6 },
+        { title: 'EVENT LOG', sub: 'Scrollable Split-Jaw Feed', action: 'SCROLL_FEED', metric: 5 }
       ]
     },
     {
       label: 'SYSTEM',
       items: [
+        { title: 'SCREEN LOCK', sub: 'Engage Touch Interlock Guard', action: 'LOCK_SCREEN', metric: 6 },
         { title: 'CORE TELEMETRY', sub: 'Unrolled 6-Cell Load Track', action: 'BAR', metric: 4 },
-        { title: 'SECTOR CLUSTER', sub: 'Honeycomb Tessellation View', action: 'CLUSTER', metric: 6 },
         {
           title: 'SHUTDOWN',
           sub: 'Retract Core into Lattice',
@@ -144,8 +158,8 @@
     {
       label: 'NODES',
       items: [
-        { title: 'RADAR SWEEP', sub: 'Hex-Aperture Spatial Telemetry Container', action: 'RADAR', metric: 5 },
-        { title: 'CLIMATE & RIG', sub: 'Zone Sliders & Relay Controls', action: 'CONTROLS', metric: 5 },
+        { title: 'ACTIVE CALENDAR', sub: 'Interactive Monthly Grid & Events', action: 'CALENDAR', metric: 5 },
+        { title: 'RADAR SWEEP', sub: 'Hex-Aperture Spatial Telemetry', action: 'RADAR', metric: 5 },
         {
           title: 'LINK DROP TEST',
           sub: 'Simulate Telemetry Timeout',
@@ -159,7 +173,7 @@
       label: 'MEDIA',
       items: [
         { title: 'AUDIO SPECTRUM', sub: '6-Band Equalizer & Signal Container', action: 'WAVEFORM', metric: 4 },
-        { title: 'GAIN LEVEL', sub: 'Unrolled 6-Stage Attenuator', action: 'BAR', metric: 4 },
+        { title: 'SIGNAL MATRIX', sub: '6-Cell Harmonic Analyzer', action: 'WAVEFORM', metric: 5 },
         {
           title: 'REBOOT SYSTEM',
           sub: 'Warm Cycle + Re-Authenticate',
@@ -178,6 +192,8 @@
       ]
     }
   ];
+
+  const nowInit = new Date();
 
   const state = {
     config: 'OFF',
@@ -203,6 +219,41 @@
     radarMorph: 0,
     cipherMorph: 0,
     waveMorph: 0,
+    lockMorph: 0,
+    clockMorph: 0,
+    calendarMorph: 0,
+
+    // Lock Screen State (Hold & Drag Slider or Hold Core to Unlock)
+    lockDragProgress: 0,
+    isUnlockDragging: false,
+    unlockTrackBounds: null,
+    lockRejectShake: 0,
+    unlockFlash: 0,
+
+    // Real-Time Clock & Rotating Second Polygon State
+    lastSecond: nowInit.getSeconds(),
+    secondPolygonAngle: nowInit.getSeconds() * 6,
+    secondTickPulse: 0,
+    clock24Hour: false,
+
+    // Active Calendar State
+    calYear: nowInit.getFullYear(),
+    calMonth: nowInit.getMonth(),
+    calSelectedDay: nowInit.getDate(),
+    calEvents: {
+      '2026-12-04': 'SYSTEM ONLINE // LATTICE VERIFIED',
+      '2026-12-12': 'SAFEWAY SHIFT CLOSE // MLK',
+      '2026-12-25': 'HOLIDAY OBSERVANCE // STANDBY',
+      '2026-12-28': 'EDWARD JONES // DAY 01 ONBOARDING'
+    },
+
+    // Scrollable Content Feed State
+    scrollOffset: 0,
+    scrollVelocity: 0,
+    maxScroll: 0,
+    isScrollingFeed: false,
+    scrollLastY: 0,
+    scrollViewport: null,
 
     sliders: [
       { id: 'sl_gain', label: 'OUTPUT GAIN', value: 0.68, unit: '%' },
@@ -281,7 +332,6 @@
     isMobilePortrait = !isLandscape && W <= 620;
     isCompactLandscape = isLandscape && H <= 540;
 
-    // Proportional unit scaling across Portrait, Mobile Landscape, and Desktop/Tablet
     const baseSpan = isMobilePortrait
       ? W
       : isCompactLandscape
@@ -421,7 +471,16 @@
     }
   }
 
+  function engageLockScreen() {
+    state.config = 'LOCK_SCREEN';
+    state.lockDragProgress = 0;
+    state.isUnlockDragging = false;
+    state.lockRejectShake = 0;
+    spawnHexShockwave(PALETTE.facetActive, 1.35, 0.55);
+  }
+
   function triggerError(code, detail) {
+    if (state.config === 'LOCK_SCREEN') return;
     state.errorActive = true;
     state.errorElapsed = 0;
     state.errorCode = code || 'ERR 0x4F // BUS PARITY';
@@ -698,7 +757,10 @@
       state.loginMorph,
       state.radarMorph,
       state.cipherMorph,
-      state.waveMorph
+      state.waveMorph,
+      state.lockMorph,
+      state.clockMorph,
+      state.calendarMorph
     );
     if (state.config === 'DIAL' && activeContainer < 0.15) {
       const breath = 1 + 0.014 * Math.sin(state.ambientTime * 2.6);
@@ -728,6 +790,9 @@
       const decay = 1 - state.errorElapsed / 0.55;
       shakeX = Math.sin(state.errorElapsed * 68) * (2.2 * U) * decay;
     }
+    if (state.lockRejectShake > 0) {
+      shakeX += Math.sin(state.lockRejectShake * 65) * (1.8 * U) * state.lockRejectShake;
+    }
     const effCx = cx + shakeX;
 
     const splitP = easeInOutCubic(state.splitMorph);
@@ -738,23 +803,33 @@
     const radarP = easeInOutCubic(state.radarMorph);
     const cipherP = easeInOutCubic(state.cipherMorph);
     const waveP = easeInOutCubic(state.waveMorph);
+    const lockP = easeInOutCubic(state.lockMorph);
+    const clockP = easeInOutCubic(state.clockMorph);
+    const calendarP = easeInOutCubic(state.calendarMorph);
     const dockP = state.dockMorph;
 
     const isAuthSpin = state.config === 'AUTH_SPIN';
     const authT = isAuthSpin ? Math.min(1, state.seqElapsed / state.authDuration) : 0;
 
-    const apertureExpansion = Math.max(radarP * 0.84, cipherP * 0.82);
-    const targetInnerRatio = lerp(lerp(0.75, 0.85, apertureExpansion), 0.14, irisP);
+    // Expand inner aperture for Radar, Cipher, Clock, Calendar, or Lock Screen
+    const apertureExpansion = Math.max(
+      radarP * 0.84,
+      cipherP * 0.82,
+      clockP * 0.88,
+      calendarP * 0.92,
+      lockP * 0.72
+    );
+    const targetInnerRatio = lerp(lerp(0.75, 0.86, apertureExpansion), 0.14, irisP);
     const scaleFactor = lerp(1.0, 0.42, clusterP)
       * lerp(1.0, isCompactLandscape ? 0.88 : 0.78, loginP)
-      * lerp(1.0, isCompactLandscape ? 1.02 : 1.08, Math.max(radarP, cipherP));
+      * lerp(1.0, isCompactLandscape ? 1.02 : 1.08, Math.max(radarP, cipherP, clockP, calendarP));
     const maxGap = 1.35 * U;
     const insetTileR = cellR - 0.75 * U;
 
     let rOuter = rTarget * scaleFactor;
     let rInner = rOuter * targetInnerRatio;
-    let bevelSplit = lerp(0.34, 0.22, apertureExpansion);
-    let gapWidth = maxGap * (1 - splitP) * (1 - irisP * 0.65);
+    let bevelSplit = lerp(0.34, 0.20, apertureExpansion);
+    let gapWidth = maxGap * (1 - splitP) * (1 - irisP * 0.65) * (1 - lockP * 0.85);
     let showLabels = false;
     let showDots = false;
     let ringSpinDeg = state.dialAngleDeg;
@@ -837,7 +912,10 @@
         return;
       }
     } else {
-      const anyContainer = Math.max(splitP, unrollP, irisP, clusterP, loginP, radarP, cipherP, waveP);
+      const anyContainer = Math.max(
+        splitP, unrollP, irisP, clusterP, loginP,
+        radarP, cipherP, waveP, lockP, clockP, calendarP
+      );
       showLabels = anyContainer < 0.35;
       showDots = anyContainer < 0.35;
     }
@@ -891,8 +969,11 @@
       ctx.restore();
     }
 
-    // 3. EXTRUDED CONTEXT MENU (Side-docked in compact landscape, bottom-docked otherwise)
-    const contextSuppression = Math.max(splitP, unrollP, irisP, clusterP, loginP, radarP, cipherP, waveP);
+    // 3. EXTRUDED CONTEXT MENU
+    const contextSuppression = Math.max(
+      splitP, unrollP, irisP, clusterP, loginP,
+      radarP, cipherP, waveP, lockP, clockP, calendarP
+    );
     if (dockP > 0.02 && contextSuppression < 0.35) {
       if (isCompactLandscape) {
         drawExtrudedSideDock(effCx, cy, rOuter, dockP * (1 - contextSuppression / 0.35));
@@ -937,19 +1018,24 @@
         isAuthHead = Math.floor(litCount) === i && authT < 0.96;
       }
 
+      // Lock screen progressive segment lighting as operator slides to unlock
+      const isLockSegLit = lockP > 0.5 && (i / 6) < state.lockDragProgress;
+
       const isBarFilled = unrollP > 0.5 && i < state.barLevel;
       const isWavePeak = waveP > 0.5 && state.waveBars[i] > 0.78;
       const isIrisAccent = irisP > 0.6 && state.irisUnlocked;
       const isErrorEdge = state.errorActive && (i === 1 || i === 4);
-      const isPulseFlash = state.pulseFlash > 0.05;
+      const isPulseFlash = state.pulseFlash > 0.05 || state.unlockFlash > 0.05;
 
       tracePolygon(oQuad);
       if (isErrorEdge) {
         ctx.fillStyle = PALETTE.error;
-      } else if (isAuthHead || isIrisAccent || isPulseFlash || isWavePeak) {
+      } else if (isAuthHead || isIrisAccent || isPulseFlash || isWavePeak || isLockSegLit) {
         ctx.fillStyle = PALETTE.accent;
       } else if (isAuthLit || isActiveDockSeg || isBarFilled) {
         ctx.fillStyle = PALETTE.facetActive;
+      } else if (lockP > 0.5) {
+        ctx.fillStyle = PALETTE.interactiveDark;
       } else {
         ctx.fillStyle = PALETTE.bevelOuter;
       }
@@ -957,7 +1043,7 @@
 
       if (bevelSplit > 0.02) {
         tracePolygon(iQuad);
-        ctx.fillStyle = (isAuthLit || isActiveDockSeg || isBarFilled)
+        ctx.fillStyle = (isAuthLit || isActiveDockSeg || isBarFilled || isLockSegLit)
           ? PALETTE.bevelOuter
           : PALETTE.bevelInner;
         ctx.fill();
@@ -997,7 +1083,7 @@
         registerPolyHit(`dial_seg_${idx}`, fQuad, () => {
           stepToSector(idx);
         });
-      } else if (state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC') {
+      } else if (state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC' || state.config === 'SCROLL_FEED') {
         registerPolyHit(`split_rim_${i}`, fQuad, () => {
           state.config = 'DIAL';
         });
@@ -1022,10 +1108,15 @@
         registerPolyHit(`cluster_core_${i}`, fQuad, () => {
           state.config = 'DIAL';
         });
+      } else if (state.config === 'LOCK_SCREEN') {
+        // Accidental taps on the locked rim bounce gently without triggering actions
+        registerPolyHit(`lock_rim_${i}`, fQuad, () => {
+          state.lockRejectShake = 1.0;
+        });
       }
     }
 
-    // 5. CLEAN HORIZONTAL EQUATOR CAPS
+    // 5. CLEAN HORIZONTAL EQUATOR CAPS (Split-Jaw Containers)
     if (splitP > 0.15) {
       const capAlpha = Math.min(1, (splitP - 0.15) / 0.45);
       const rMid = rOuter - (rOuter - rInner) * (1 - bevelSplit);
@@ -1167,10 +1258,15 @@
 
     // 7. ANIMATED CONTENT CONTAINERS
     state.sliderTracks.length = 0;
+    state.unlockTrackBounds = null;
+    state.scrollViewport = null;
+
     if (splitP > 0.55) {
       const interiorAlpha = (splitP - 0.55) / 0.45;
       if (state.config === 'CONFIRM_EXEC') {
         drawConfirmExecuteHud(effCx, cy, interiorAlpha);
+      } else if (state.config === 'SCROLL_FEED') {
+        drawScrollableFeedHud(effCx, cy, interiorAlpha);
       } else {
         drawControlsPageHud(effCx, cy, interiorAlpha);
       }
@@ -1190,9 +1286,634 @@
     if (waveP > 0.55) {
       drawWaveformContainerHud(effCx, cy, (waveP - 0.55) / 0.45);
     }
+    if (lockP > 0.55) {
+      drawLockScreenHud(effCx, cy, rOuter, rInner, (lockP - 0.55) / 0.45);
+    }
+    if (clockP > 0.55) {
+      drawRealTimeClockHud(effCx, cy, rOuter, rInner, (clockP - 0.55) / 0.45);
+    }
+    if (calendarP > 0.55) {
+      drawActiveCalendarHud(effCx, cy, rOuter, rInner, (calendarP - 0.55) / 0.45);
+    }
   }
 
-  // NEW CONTENT CONTAINER 1: Hex-Aperture Spatial Radar Sweep
+  // =========================================================================
+  // NEW FEATURE 1: LOCK SCREEN WITH SLIDE-TO-UNLOCK & ROTATING KEY HEX
+  // =========================================================================
+  function drawLockScreenHud(cx, cy, rOuter, rInner, alpha) {
+    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
+    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Top Status Tag
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = `700 ${1.95 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('TOUCH INTERLOCK // SCREEN LOCKED', cx, flatTopY - 6.2 * U);
+
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `600 ${1.8 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('ACCIDENTAL INPUTS BLOCKED', cx, flatTopY - 2.8 * U);
+
+    // Interior Hex Lock Emblem + Live Time Readout
+    const emblemR = rInner * 0.34;
+    const emblemY = cy - rInner * 0.24;
+    const emblemRot = state.lockDragProgress * 180;
+
+    // Rotating Key Hexagon inside the lock screen
+    const keyPts = [];
+    for (let v = 0; v < 6; v++) {
+      keyPts.push(hexPoint(cx, emblemY, emblemR, 60 + v * 60 + emblemRot));
+    }
+    tracePolygon(keyPts);
+    ctx.strokeStyle = state.lockDragProgress > 0.05 ? PALETTE.accent : PALETTE.bevelOuter;
+    ctx.lineWidth = Math.max(1.6, 0.55 * U);
+    ctx.stroke();
+
+    // Inner lock core polygon
+    const innerKeyPts = [];
+    for (let v = 0; v < 6; v++) {
+      innerKeyPts.push(hexPoint(cx, emblemY, emblemR * 0.52, 60 + v * 60 - emblemRot * 0.5));
+    }
+    tracePolygon(innerKeyPts);
+    ctx.fillStyle = state.lockDragProgress > 0.85 ? PALETTE.accent : PALETTE.facetActive;
+    ctx.fill();
+
+    // Digital Clock Readout inside Lock Screen
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${4.6 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${hh}:${mm}`, cx, cy + rInner * 0.28);
+
+    // Interactive Slide-to-Unlock Beveled Track below the hexagon
+    const trackW = (isMobilePortrait ? 76 : isCompactLandscape ? 66 : 54) * U;
+    const trackH = (isMobilePortrait ? 6.8 : 5.8) * U;
+    const trackX = cx - trackW * 0.5;
+    const trackY = isCompactLandscape ? flatBottomY + 2.6 * U : flatBottomY + 4.8 * U;
+    const slant = 2.4 * U;
+
+    const trackPts = [
+      { x: trackX + slant * 0.5, y: trackY },
+      { x: trackX + trackW + slant * 0.5, y: trackY },
+      { x: trackX + trackW - slant * 0.5, y: trackY + trackH },
+      { x: trackX - slant * 0.5, y: trackY + trackH }
+    ];
+    tracePolygon(trackPts);
+    ctx.fillStyle = PALETTE.bevelInner;
+    ctx.fill();
+
+    // Progressive Accent Fill behind the slider handle
+    const handleW = 11.5 * U;
+    const travelW = trackW - handleW;
+    const fillW = Math.max(handleW, handleW + travelW * state.lockDragProgress);
+
+    tracePolygon([
+      { x: trackX + slant * 0.5, y: trackY },
+      { x: trackX + fillW + slant * 0.5, y: trackY },
+      { x: trackX + fillW - slant * 0.5, y: trackY + trackH },
+      { x: trackX - slant * 0.5, y: trackY + trackH }
+    ]);
+    ctx.fillStyle = state.lockDragProgress > 0.02 ? PALETTE.accent : PALETTE.bevelOuter;
+    ctx.fill();
+
+    // Track Label
+    if (state.lockDragProgress < 0.55) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - state.lockDragProgress / 0.55);
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText('SLIDE TO UNLOCK ›››', cx + 4.5 * U, trackY + trackH * 0.52);
+      ctx.restore();
+    }
+
+    // Draggable Hex-Slanted Handle
+    const hx = trackX + travelW * state.lockDragProgress;
+    tracePolygon([
+      { x: hx + slant * 0.5, y: trackY },
+      { x: hx + handleW + slant * 0.5, y: trackY },
+      { x: hx + handleW - slant * 0.5, y: trackY + trackH },
+      { x: hx - slant * 0.5, y: trackY + trackH }
+    ]);
+    ctx.fillStyle = state.isUnlockDragging ? PALETTE.accent : PALETTE.interactiveDark;
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('››', hx + handleW * 0.5, trackY + trackH * 0.52);
+
+    state.unlockTrackBounds = {
+      x0: trackX,
+      x1: trackX + trackW,
+      handleW,
+      y0: trackY - 2.0 * U,
+      y1: trackY + trackH + 2.0 * U
+    };
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // NEW FEATURE 2: REAL-TIME CLOCK WITH ROTATING SECOND POLYGON
+  // =========================================================================
+  function drawRealTimeClockHud(cx, cy, rOuter, rInner, alpha) {
+    const sector = SECTORS[state.activeSectorIndex];
+    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
+    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
+
+    const now = new Date();
+    const rawH = now.getHours();
+    const dispH = state.clock24Hour ? rawH : ((rawH % 12) || 12);
+    const hh = String(dispH).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const ampm = state.clock24Hour ? '24H' : (rawH >= 12 ? 'PM' : 'AM');
+
+    const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const dateLine = `${days[now.getDay()]} // ${months[now.getMonth()]} ${now.getDate()}`;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textBaseline = 'middle';
+
+    if (isCompactLandscape) {
+      const panelX = cx + rOuter + 12 * U;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(`${sector.label} // CHRONOGRAPH`, panelX, cy - 11 * U);
+
+      ctx.fillStyle = PALETTE.textDark;
+      ctx.font = `700 ${2.8 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(dateLine, panelX, cy - 6.8 * U);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(`${sector.label} // CHRONOGRAPH`, cx, flatTopY - 6.8 * U);
+
+      ctx.fillStyle = PALETTE.textDark;
+      ctx.font = `700 ${2.8 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(dateLine, cx, flatTopY - 3.0 * U);
+    }
+
+    // 1. Subtle 60-Second Perimeter Marker Ring inside the Hex Aperture
+    const dialTickR = rInner * 0.78;
+    for (let s = 0; s < 60; s += 5) {
+      const deg = -90 + s * 6;
+      const rad = (deg * Math.PI) / 180;
+      const isQuarter = s % 15 === 0;
+      const p0 = { x: cx + Math.cos(rad) * (dialTickR - (isQuarter ? 2.2 : 1.3) * U), y: cy + Math.sin(rad) * (dialTickR - (isQuarter ? 2.2 : 1.3) * U) };
+      const p1 = { x: cx + Math.cos(rad) * dialTickR, y: cy + Math.sin(rad) * dialTickR };
+      ctx.strokeStyle = isQuarter ? PALETTE.accent : PALETTE.bevelOuter;
+      ctx.lineWidth = Math.max(1.2, (isQuarter ? 0.45 : 0.25) * U);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+
+    // 2. Small Polygon that rotates smoothly on every second tick!
+    const secOrbR = rInner * 0.64;
+    const secRad = ((state.secondPolygonAngle - 90) * Math.PI) / 180;
+    const polyX = cx + Math.cos(secRad) * secOrbR;
+    const polyY = cy + Math.sin(secRad) * secOrbR;
+    const polySize = (2.3 + state.secondTickPulse * 0.9) * U;
+
+    // Rotating 6-sided mini-hexagon aligned to the second angle
+    const miniHexPts = [];
+    for (let v = 0; v < 6; v++) {
+      miniHexPts.push(hexPoint(polyX, polyY, polySize, state.secondPolygonAngle + v * 60));
+    }
+    tracePolygon(miniHexPts);
+    ctx.fillStyle = PALETTE.accent;
+    ctx.fill();
+
+    // Pointer vertex notch on the rotating second polygon
+    const tipPt = hexPoint(polyX, polyY, polySize * 1.45, state.secondPolygonAngle - 90);
+    ctx.beginPath();
+    ctx.arc(tipPt.x, tipPt.y, 0.65 * U, 0, Math.PI * 2);
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.fill();
+
+    // 3. Center Digital Time Readout
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${5.2 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${hh}:${mm}`, cx, cy - 1.2 * U);
+
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = `700 ${2.3 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${ss} SEC // ${ampm}`, cx, cy + 4.4 * U);
+
+    // Controls: Toggle 12H/24H & Return to Dial
+    const slant = 1.8 * U;
+    if (isCompactLandscape) {
+      const panelX = cx + rOuter + 12 * U;
+      const btnW = 36 * U;
+      const btnH = 6.2 * U;
+
+      const fmtPts = [
+        { x: panelX + slant * 0.5, y: cy - 1 * U },
+        { x: panelX + btnW + slant * 0.5, y: cy - 1 * U },
+        { x: panelX + btnW - slant * 0.5, y: cy - 1 * U + btnH },
+        { x: panelX - slant * 0.5, y: cy - 1 * U + btnH }
+      ];
+      tracePolygon(fmtPts);
+      ctx.fillStyle = PALETTE.bevelOuter;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.font = `700 ${2.0 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(state.clock24Hour ? 'FORMAT: 24-HR' : 'FORMAT: 12-HR', panelX + btnW * 0.5, cy - 1 * U + btnH * 0.52);
+
+      registerPolyHit('clock_fmt', fmtPts, () => {
+        state.clock24Hour = !state.clock24Hour;
+      });
+
+      const retPts = [
+        { x: panelX + slant * 0.5, y: cy + 7.2 * U },
+        { x: panelX + btnW + slant * 0.5, y: cy + 7.2 * U },
+        { x: panelX + btnW - slant * 0.5, y: cy + 7.2 * U + btnH },
+        { x: panelX - slant * 0.5, y: cy + 7.2 * U + btnH }
+      ];
+      tracePolygon(retPts);
+      ctx.fillStyle = PALETTE.interactiveDark;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.fillText('RETURN DIAL', panelX + btnW * 0.5, cy + 7.2 * U + btnH * 0.52);
+
+      registerPolyHit('clock_return', retPts, () => {
+        state.config = 'DIAL';
+      });
+    } else {
+      const btnW = (isMobilePortrait ? 34 : 22) * U;
+      const btnH = 5.2 * U;
+      const btnY = flatBottomY + 4.4 * U;
+
+      const fmtPts = [
+        { x: cx - btnW - 1.2 * U + slant * 0.5, y: btnY },
+        { x: cx - 1.2 * U + slant * 0.5, y: btnY },
+        { x: cx - 1.2 * U - slant * 0.5, y: btnY + btnH },
+        { x: cx - btnW - 1.2 * U - slant * 0.5, y: btnY + btnH }
+      ];
+      tracePolygon(fmtPts);
+      ctx.fillStyle = PALETTE.bevelOuter;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.font = `700 ${1.9 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(state.clock24Hour ? 'FORMAT: 24-HR' : 'FORMAT: 12-HR', cx - btnW * 0.5 - 1.2 * U, btnY + btnH * 0.52);
+
+      registerPolyHit('clock_fmt', fmtPts, () => {
+        state.clock24Hour = !state.clock24Hour;
+      });
+
+      const retPts = [
+        { x: cx + 1.2 * U + slant * 0.5, y: btnY },
+        { x: cx + btnW + 1.2 * U + slant * 0.5, y: btnY },
+        { x: cx + btnW + 1.2 * U - slant * 0.5, y: btnY + btnH },
+        { x: cx + 1.2 * U - slant * 0.5, y: btnY + btnH }
+      ];
+      tracePolygon(retPts);
+      ctx.fillStyle = PALETTE.interactiveDark;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.fillText('RETURN DIAL', cx + btnW * 0.5 + 1.2 * U, btnY + btnH * 0.52);
+
+      registerPolyHit('clock_return', retPts, () => {
+        state.config = 'DIAL';
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // NEW FEATURE 3: ACTIVE INTERACTIVE CALENDAR INSIDE THE HEX APERTURE
+  // =========================================================================
+  function drawActiveCalendarHud(cx, cy, rOuter, rInner, alpha) {
+    const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
+    const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
+    const monthNames = [
+      'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+      'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+    ];
+    const dayHeaders = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+    const firstDayOfWeek = new Date(state.calYear, state.calMonth, 1).getDay();
+    const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+    const today = new Date();
+    const isCurrentMonth = today.getFullYear() === state.calYear && today.getMonth() === state.calMonth;
+
+    const selKey = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(state.calSelectedDay).padStart(2, '0')}`;
+    const eventNote = state.calEvents[selKey] || 'NO SCHEDULED DIRECTIVES';
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textBaseline = 'middle';
+
+    // Top Header
+    if (!isCompactLandscape) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText('ACTIVE SCHEDULE // LATTICE CALENDAR', cx, flatTopY - 6.6 * U);
+
+      ctx.fillStyle = PALETTE.accent;
+      ctx.font = `700 ${2.1 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(eventNote, cx, flatTopY - 2.8 * U);
+    }
+
+    // Month Navigation Bar inside Top of Hex Aperture
+    const navY = cy - rInner * 0.56;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${2.15 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${monthNames[state.calMonth]} ${state.calYear}`, cx, navY);
+
+    const navR = 3.2 * U;
+    const prevX = cx - rInner * 0.44;
+    const nextX = cx + rInner * 0.44;
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = `700 ${2.6 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('‹', prevX, navY);
+    ctx.fillText('›', nextX, navY);
+
+    registerCircleHit('cal_prev_month', prevX, navY, navR, () => {
+      state.calMonth--;
+      if (state.calMonth < 0) {
+        state.calMonth = 11;
+        state.calYear--;
+      }
+      state.calSelectedDay = 1;
+    });
+
+    registerCircleHit('cal_next_month', nextX, navY, navR, () => {
+      state.calMonth++;
+      if (state.calMonth > 11) {
+        state.calMonth = 0;
+        state.calYear++;
+      }
+      state.calSelectedDay = 1;
+    });
+
+    // 7-Column Calendar Grid fitted cleanly inside the hexagonal interior
+    const gridW = rInner * 1.18;
+    const colW = gridW / 7;
+    const rowH = (rInner * 0.96) / 7;
+    const gridStartX = cx - gridW * 0.5;
+    const gridStartY = navY + 3.4 * U;
+
+    // Weekday Headers
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${1.55 * U}px "Segoe UI", sans-serif`;
+    for (let c = 0; c < 7; c++) {
+      ctx.fillText(dayHeaders[c], gridStartX + (c + 0.5) * colW, gridStartY);
+    }
+
+    // Day Cells
+    for (let d = 1; d <= daysInMonth; d++) {
+      const slot = firstDayOfWeek + (d - 1);
+      const col = slot % 7;
+      const row = Math.floor(slot / 7);
+
+      const cellX = gridStartX + col * colW;
+      const cellY = gridStartY + (row + 0.65) * rowH;
+      const pad = 0.28 * U;
+
+      const dKey = `${state.calYear}-${String(state.calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const hasEvent = Boolean(state.calEvents[dKey]);
+      const isSelected = d === state.calSelectedDay;
+      const isToday = isCurrentMonth && d === today.getDate();
+
+      const cellPts = [
+        { x: cellX + pad, y: cellY + pad },
+        { x: cellX + colW - pad, y: cellY + pad },
+        { x: cellX + colW - pad, y: cellY + rowH - pad },
+        { x: cellX + pad, y: cellY + rowH - pad }
+      ];
+
+      if (isSelected || isToday || hasEvent) {
+        tracePolygon(cellPts);
+        ctx.fillStyle = isSelected
+          ? PALETTE.accent
+          : isToday
+            ? PALETTE.facetActive
+            : PALETTE.bevelOuter;
+        ctx.fill();
+      }
+
+      ctx.fillStyle = (isSelected || isToday) ? PALETTE.textLight : PALETTE.textDark;
+      ctx.font = `700 ${1.6 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(String(d), cellX + colW * 0.5, cellY + rowH * 0.52);
+
+      if (hasEvent && !isSelected) {
+        ctx.fillStyle = PALETTE.accent;
+        ctx.beginPath();
+        ctx.arc(cellX + colW * 0.5, cellY + rowH - 0.75 * U, 0.42 * U, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const dayNum = d;
+      registerPolyHit(`cal_day_${dayNum}`, cellPts, () => {
+        state.calSelectedDay = dayNum;
+      });
+    }
+
+    // Side Panel in Compact Landscape or Bottom Button in Portrait
+    const slant = 1.8 * U;
+    if (isCompactLandscape) {
+      const panelX = cx + rOuter + 12 * U;
+      const btnW = 36 * U;
+      const btnH = 6.2 * U;
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(`SELECTED: ${selKey}`, panelX, cy - 11 * U);
+
+      ctx.fillStyle = PALETTE.accent;
+      ctx.font = `700 ${2.05 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(eventNote, panelX, cy - 6.6 * U);
+
+      const retPts = [
+        { x: panelX + slant * 0.5, y: cy + 1.5 * U },
+        { x: panelX + btnW + slant * 0.5, y: cy + 1.5 * U },
+        { x: panelX + btnW - slant * 0.5, y: cy + 1.5 * U + btnH },
+        { x: panelX - slant * 0.5, y: cy + 1.5 * U + btnH }
+      ];
+      tracePolygon(retPts);
+      ctx.fillStyle = PALETTE.interactiveDark;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.textAlign = 'center';
+      ctx.font = `700 ${2.0 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText('RETURN DIAL', panelX + btnW * 0.5, cy + 1.5 * U + btnH * 0.52);
+
+      registerPolyHit('cal_return', retPts, () => {
+        state.config = 'DIAL';
+      });
+    } else {
+      const btnW = (isMobilePortrait ? 44 : 28) * U;
+      const btnH = 5.4 * U;
+      const btnY = flatBottomY + 4.4 * U;
+      const retPts = [
+        { x: cx - btnW * 0.5 + slant * 0.5, y: btnY },
+        { x: cx + btnW * 0.5 + slant * 0.5, y: btnY },
+        { x: cx + btnW * 0.5 - slant * 0.5, y: btnY + btnH },
+        { x: cx - btnW * 0.5 - slant * 0.5, y: btnY + btnH }
+      ];
+      tracePolygon(retPts);
+      ctx.fillStyle = PALETTE.interactiveDark;
+      ctx.fill();
+      ctx.fillStyle = PALETTE.textLight;
+      ctx.font = `700 ${2.05 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText('RETURN DIAL', cx, btnY + btnH * 0.52);
+
+      registerPolyHit('cal_return', retPts, () => {
+        state.config = 'DIAL';
+      });
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // NEW FEATURE 4: SCROLLABLE CONTENT FEED INSIDE SPLIT-JAW CONTAINER
+  // =========================================================================
+  function drawScrollableFeedHud(cx, cy, alpha) {
+    const sector = SECTORS[state.activeSectorIndex];
+    const deckW = (isMobilePortrait ? 74 : isCompactLandscape ? 66 : 56) * U;
+    const leftX = cx - deckW * 0.5;
+    const slant = 1.6 * U;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.textBaseline = 'middle';
+
+    // Header
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.textMuted;
+    ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText(`${sector.label} // SCROLLABLE TELEMETRY LOG`, cx, cy - 21.0 * U);
+
+    ctx.fillStyle = PALETTE.textDark;
+    ctx.font = `700 ${3.0 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('SYSTEM EVENT STREAM', cx, cy - 17.2 * U);
+
+    // Scrollable Viewport Bounds
+    const viewX = leftX;
+    const viewY = cy - 13.8 * U;
+    const viewW = deckW - 2.6 * U;
+    const viewH = (isCompactLandscape ? 23.5 : 27.5) * U;
+
+    state.scrollViewport = {
+      x0: viewX,
+      x1: leftX + deckW,
+      y0: viewY,
+      y1: viewY + viewH
+    };
+
+    const rowH = 6.8 * U;
+    const rowGap = 1.1 * U;
+    const totalContentH = LOG_FEED_ENTRIES.length * (rowH + rowGap) - rowGap;
+    state.maxScroll = Math.max(0, totalContentH - viewH);
+    state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset));
+
+    // Clip and render scrolling rows
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(viewX - slant, viewY, viewW + slant * 2, viewH);
+    ctx.clip();
+
+    for (let i = 0; i < LOG_FEED_ENTRIES.length; i++) {
+      const entry = LOG_FEED_ENTRIES[i];
+      const ry = viewY + i * (rowH + rowGap) - state.scrollOffset;
+      if (ry + rowH < viewY || ry > viewY + viewH) continue;
+
+      tracePolygon([
+        { x: viewX + slant * 0.5, y: ry },
+        { x: viewX + viewW + slant * 0.5, y: ry },
+        { x: viewX + viewW - slant * 0.5, y: ry + rowH },
+        { x: viewX - slant * 0.5, y: ry + rowH }
+      ]);
+      ctx.fillStyle = i % 2 === 0 ? PALETTE.panelLight : PALETTE.bevelInner;
+      ctx.fill();
+
+      // Left accent tag stripe
+      const stripeW = 1.4 * U;
+      tracePolygon([
+        { x: viewX + slant * 0.5, y: ry },
+        { x: viewX + slant * 0.5 + stripeW, y: ry },
+        { x: viewX - slant * 0.5 + stripeW, y: ry + rowH },
+        { x: viewX - slant * 0.5, y: ry + rowH }
+      ]);
+      ctx.fillStyle = i === 0 ? PALETTE.accent : PALETTE.facetActive;
+      ctx.fill();
+
+      // Row Title & Timestamp
+      ctx.textAlign = 'left';
+      ctx.fillStyle = PALETTE.textDark;
+      ctx.font = `700 ${1.85 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(entry.title, viewX + 2.8 * U, ry + rowH * 0.34);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = PALETTE.accent;
+      ctx.font = `700 ${1.6 * U}px "Segoe UI", monospace`;
+      ctx.fillText(entry.time, viewX + viewW - 1.6 * U, ry + rowH * 0.34);
+
+      // Detail Line
+      ctx.textAlign = 'left';
+      ctx.fillStyle = PALETTE.textMuted;
+      ctx.font = `400 ${1.65 * U}px "Segoe UI", sans-serif`;
+      ctx.fillText(entry.detail, viewX + 2.8 * U, ry + rowH * 0.72);
+    }
+    ctx.restore();
+
+    // Vertical Scrollbar Track & Proportional Thumb on the right edge
+    const sbX = leftX + deckW - 1.4 * U;
+    ctx.fillStyle = PALETTE.bevelInner;
+    ctx.fillRect(sbX, viewY, 1.1 * U, viewH);
+
+    const thumbRatio = Math.min(1, viewH / (totalContentH || 1));
+    const thumbH = Math.max(3.2 * U, viewH * thumbRatio);
+    const scrollFrac = state.maxScroll > 0 ? (state.scrollOffset / state.maxScroll) : 0;
+    const thumbY = viewY + (viewH - thumbH) * scrollFrac;
+
+    ctx.fillStyle = PALETTE.accent;
+    ctx.fillRect(sbX, thumbY, 1.1 * U, thumbH);
+
+    // Return Button below scroll viewport
+    const btnW = (isMobilePortrait ? 44 : 28) * U;
+    const btnH = 5.0 * U;
+    const btnY = viewY + viewH + 1.8 * U;
+    const retPts = [
+      { x: cx - btnW * 0.5 + slant * 0.5, y: btnY },
+      { x: cx + btnW * 0.5 + slant * 0.5, y: btnY },
+      { x: cx + btnW * 0.5 - slant * 0.5, y: btnY + btnH },
+      { x: cx - btnW * 0.5 - slant * 0.5, y: btnY + btnH }
+    ];
+    tracePolygon(retPts);
+    ctx.fillStyle = PALETTE.interactiveDark;
+    ctx.fill();
+    ctx.fillStyle = PALETTE.textLight;
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${1.95 * U}px "Segoe UI", sans-serif`;
+    ctx.fillText('RETURN DIAL', cx, btnY + btnH * 0.52);
+
+    registerPolyHit('scroll_return', retPts, () => {
+      state.config = 'DIAL';
+    });
+
+    ctx.restore();
+  }
+
+  // NEW CONTENT CONTAINER: Hex-Aperture Spatial Radar Sweep
   function drawRadarContainerHud(cx, cy, rOuter, rInner, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -1384,7 +2105,7 @@
     ctx.restore();
   }
 
-  // NEW CONTENT CONTAINER 2: Hex-Framed Cipher / Telemetry Stream Container
+  // NEW CONTENT CONTAINER: Hex-Framed Cipher / Telemetry Stream Container
   function drawCipherContainerHud(cx, cy, rOuter, rInner, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -1516,7 +2237,7 @@
     ctx.restore();
   }
 
-  // NEW CONTENT CONTAINER 3: 6-Cell Unrolled Waveform / Equalizer Container
+  // NEW CONTENT CONTAINER: 6-Cell Unrolled Waveform / Equalizer Container
   function drawWaveformContainerHud(cx, cy, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -1590,7 +2311,7 @@
     ctx.restore();
   }
 
-  // Top Minimal System Bar
+  // Top Minimal System Bar with Quick LOCK Pill
   function drawTopSystemBar() {
     const barY = (isMobilePortrait ? 4.2 : isCompactLandscape ? 4.6 : 3.4) * U;
     const op = OPERATORS[state.operatorIndex];
@@ -1609,6 +2330,7 @@
     const pillH = 4.2 * U;
     const py = barY - pillH * 0.5;
 
+    // 1. Theme Pill
     const isAuto = userThemeOverride === null;
     const themeLabel = isAuto
       ? (isDark ? 'AUTO // DARK' : 'AUTO // LIGHT')
@@ -1641,9 +2363,31 @@
       }
     });
 
-    if (state.config !== 'OFF' && state.config !== 'STARTUP' && state.config !== 'SHUTDOWN') {
-      const faultW = 16.5 * U;
-      const fx = tx - faultW - 1.6 * U;
+    // 2. Quick LOCK Pill (Available whenever booted and unlocked)
+    const activeUnlockedStates = !['OFF', 'STARTUP', 'SHUTDOWN', 'LOGIN', 'AUTH_SPIN', 'REBOOT', 'LOCK_SCREEN'].includes(state.config);
+    if (activeUnlockedStates) {
+      const lockW = 14.5 * U;
+      const lx = tx - lockW - 1.4 * U;
+      const lockPts = [
+        { x: lx + slant * 0.5, y: py },
+        { x: lx + lockW + slant * 0.5, y: py },
+        { x: lx + lockW - slant * 0.5, y: py + pillH },
+        { x: lx - slant * 0.5, y: py + pillH }
+      ];
+      tracePolygon(lockPts);
+      ctx.fillStyle = PALETTE.panelLight;
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.textDark;
+      ctx.fillText('LOCK', lx + lockW * 0.5, barY + 0.1 * U);
+
+      registerPolyHit('top_lock_btn', lockPts, () => {
+        engageLockScreen();
+      });
+
+      // 3. FAULT Test Pill
+      const faultW = 15.0 * U;
+      const fx = lx - faultW - 1.4 * U;
       const faultPts = [
         { x: fx + slant * 0.5, y: py },
         { x: fx + faultW + slant * 0.5, y: py },
@@ -1939,7 +2683,7 @@
     ctx.restore();
   }
 
-  // User Login & Authentication Spin HUD (Side-by-side in compact landscape)
+  // User Login & Authentication Spin HUD
   function drawLoginAuthHud(cx, cy, rOuter, alpha, isAuthSpin, authT) {
     const flatBottomY = cy + rOuter * Math.sin(Math.PI / 3);
     const flatTopY = cy - rOuter * Math.sin(Math.PI / 3);
@@ -2079,7 +2823,6 @@
       return;
     }
 
-    // Portrait / Large Tablet-Desktop Vertical Layout
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.textMuted;
     ctx.font = `700 ${2.0 * U}px "Segoe UI", sans-serif`;
@@ -2431,7 +3174,7 @@
     ctx.restore();
   }
 
-  // HUD for the Contracted Radial Iris Shield (Side-by-side in compact landscape)
+  // HUD for the Contracted Radial Iris Shield
   function drawIrisLockHud(cx, cy, rOuter, alpha) {
     const sector = SECTORS[state.activeSectorIndex];
     const item = sector.items[state.selectedItemIndex];
@@ -2527,7 +3270,48 @@
     ctx.restore();
   }
 
-  // Side-Extruded Context Menu for Compact Mobile Landscape (Left Dial -> Right Menu Stack)
+  function dispatchMenuItem(item) {
+    if (item.action === 'STARTUP') {
+      triggerSequence('STARTUP');
+    } else if (item.action === 'LOGIN') {
+      state.config = 'LOGIN';
+    } else if (item.action === 'CONFIRM') {
+      state.pendingCommand = item.pendingCmd;
+      state.pendingTitle = item.title;
+      state.pendingDesc = item.cmdDesc;
+      state.config = 'CONFIRM_EXEC';
+    } else if (item.action === 'ERROR') {
+      triggerError(item.errCode, item.errDetail);
+    } else if (item.action === 'BAR') {
+      state.config = 'UNROLLED_BAR';
+    } else if (item.action === 'IRIS') {
+      state.irisUnlocked = false;
+      state.config = 'IRIS_LOCK';
+    } else if (item.action === 'CLUSTER') {
+      state.config = 'HONEYCOMB_GRID';
+    } else if (item.action === 'RADAR') {
+      state.config = 'RADAR_CONTAINER';
+    } else if (item.action === 'CIPHER') {
+      regenerateCipherRows();
+      state.config = 'CIPHER_CONTAINER';
+    } else if (item.action === 'WAVEFORM') {
+      state.config = 'WAVEFORM_CONTAINER';
+    } else if (item.action === 'LOCK_SCREEN') {
+      engageLockScreen();
+    } else if (item.action === 'CLOCK') {
+      state.config = 'CLOCK_CONTAINER';
+    } else if (item.action === 'CALENDAR') {
+      state.config = 'CALENDAR_CONTAINER';
+    } else if (item.action === 'SCROLL_FEED') {
+      state.scrollOffset = 0;
+      state.scrollVelocity = 0;
+      state.config = 'SCROLL_FEED';
+    } else {
+      state.config = 'CONTROLS_PAGE';
+    }
+  }
+
+  // Side-Extruded Context Menu for Compact Mobile Landscape
   function drawExtrudedSideDock(cx, cy, rOuter, p) {
     const sector = SECTORS[state.activeSectorIndex];
     const items = sector.items;
@@ -2550,7 +3334,6 @@
     ctx.save();
     ctx.globalAlpha = Math.min(1, p * 1.6);
 
-    // Solid Horizontal Manifold Neck connecting right vertex to menu stack
     tracePolygon([
       { x: neckX, y: cy - neckTopH * 0.5 },
       { x: neckX + neckW, y: cy - neckBotH * 0.5 },
@@ -2635,35 +3418,7 @@
         state.selectedItemIndex = k;
         state.barLevel = item.metric || 4;
         spawnHexShockwave(PALETTE.accent, 1.42, 0.58);
-
-        if (item.action === 'STARTUP') {
-          triggerSequence('STARTUP');
-        } else if (item.action === 'LOGIN') {
-          state.config = 'LOGIN';
-        } else if (item.action === 'CONFIRM') {
-          state.pendingCommand = item.pendingCmd;
-          state.pendingTitle = item.title;
-          state.pendingDesc = item.cmdDesc;
-          state.config = 'CONFIRM_EXEC';
-        } else if (item.action === 'ERROR') {
-          triggerError(item.errCode, item.errDetail);
-        } else if (item.action === 'BAR') {
-          state.config = 'UNROLLED_BAR';
-        } else if (item.action === 'IRIS') {
-          state.irisUnlocked = false;
-          state.config = 'IRIS_LOCK';
-        } else if (item.action === 'CLUSTER') {
-          state.config = 'HONEYCOMB_GRID';
-        } else if (item.action === 'RADAR') {
-          state.config = 'RADAR_CONTAINER';
-        } else if (item.action === 'CIPHER') {
-          regenerateCipherRows();
-          state.config = 'CIPHER_CONTAINER';
-        } else if (item.action === 'WAVEFORM') {
-          state.config = 'WAVEFORM_CONTAINER';
-        } else {
-          state.config = 'CONTROLS_PAGE';
-        }
+        dispatchMenuItem(item);
       });
     }
 
@@ -2776,35 +3531,7 @@
         state.selectedItemIndex = k;
         state.barLevel = item.metric || 4;
         spawnHexShockwave(PALETTE.accent, 1.42, 0.58);
-
-        if (item.action === 'STARTUP') {
-          triggerSequence('STARTUP');
-        } else if (item.action === 'LOGIN') {
-          state.config = 'LOGIN';
-        } else if (item.action === 'CONFIRM') {
-          state.pendingCommand = item.pendingCmd;
-          state.pendingTitle = item.title;
-          state.pendingDesc = item.cmdDesc;
-          state.config = 'CONFIRM_EXEC';
-        } else if (item.action === 'ERROR') {
-          triggerError(item.errCode, item.errDetail);
-        } else if (item.action === 'BAR') {
-          state.config = 'UNROLLED_BAR';
-        } else if (item.action === 'IRIS') {
-          state.irisUnlocked = false;
-          state.config = 'IRIS_LOCK';
-        } else if (item.action === 'CLUSTER') {
-          state.config = 'HONEYCOMB_GRID';
-        } else if (item.action === 'RADAR') {
-          state.config = 'RADAR_CONTAINER';
-        } else if (item.action === 'CIPHER') {
-          regenerateCipherRows();
-          state.config = 'CIPHER_CONTAINER';
-        } else if (item.action === 'WAVEFORM') {
-          state.config = 'WAVEFORM_CONTAINER';
-        } else {
-          state.config = 'CONTROLS_PAGE';
-        }
+        dispatchMenuItem(item);
       });
     }
 
@@ -2819,6 +3546,34 @@
     if (W === 0 || H === 0) resize();
 
     state.ambientTime += dt;
+
+    // Real-time Second Polygon step rotation every second
+    const currSec = new Date().getSeconds();
+    if (currSec !== state.lastSecond) {
+      state.lastSecond = currSec;
+      state.secondTickPulse = 1.0;
+    }
+    state.secondTickPulse = Math.max(0, state.secondTickPulse - dt * 3.5);
+    const targetSecAngle = currSec * 6;
+    const secDelta = shortestAngleDelta(state.secondPolygonAngle, targetSecAngle);
+    state.secondPolygonAngle += secDelta * Math.min(1, dt * 16);
+
+    // Lock screen spring & feedback decay
+    if (!state.isUnlockDragging && state.lockDragProgress > 0) {
+      state.lockDragProgress = Math.max(0, state.lockDragProgress - dt * 3.4);
+    }
+    if (state.lockRejectShake > 0) {
+      state.lockRejectShake = Math.max(0, state.lockRejectShake - dt * 3.2);
+    }
+    if (state.unlockFlash > 0) {
+      state.unlockFlash = Math.max(0, state.unlockFlash - dt * 2.8);
+    }
+
+    // Scrollable feed inertia
+    if (state.config === 'SCROLL_FEED' && !state.isScrollingFeed && Math.abs(state.scrollVelocity) > 0.5) {
+      state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset + state.scrollVelocity * dt));
+      state.scrollVelocity *= Math.pow(0.08, dt);
+    }
 
     for (let i = state.hexEffects.length - 1; i >= 0; i--) {
       state.hexEffects[i].elapsed += dt;
@@ -2904,7 +3659,7 @@
 
     const angleOffDetent = Math.abs(shortestAngleDelta(state.dialAngleDeg, state.targetAngleDeg));
     const targetDock = state.config === 'DIAL' && !state.isDragging && angleOffDetent < 12 ? 1 : 0;
-    const targetSplit = (state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC') ? 1 : 0;
+    const targetSplit = (state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC' || state.config === 'SCROLL_FEED') ? 1 : 0;
     const targetUnroll = state.config === 'UNROLLED_BAR' ? 1 : 0;
     const targetIris = state.config === 'IRIS_LOCK' ? 1 : 0;
     const targetCluster = state.config === 'HONEYCOMB_GRID' ? 1 : 0;
@@ -2912,6 +3667,9 @@
     const targetRadar = state.config === 'RADAR_CONTAINER' ? 1 : 0;
     const targetCipher = state.config === 'CIPHER_CONTAINER' ? 1 : 0;
     const targetWave = state.config === 'WAVEFORM_CONTAINER' ? 1 : 0;
+    const targetLock = state.config === 'LOCK_SCREEN' ? 1 : 0;
+    const targetClock = state.config === 'CLOCK_CONTAINER' ? 1 : 0;
+    const targetCalendar = state.config === 'CALENDAR_CONTAINER' ? 1 : 0;
 
     const dockRate = targetDock > state.dockMorph ? Math.min(1, dt * 5.6) : Math.min(1, dt * 13);
     const rate = Math.min(1, dt * 11);
@@ -2927,10 +3685,12 @@
     state.radarMorph += (targetRadar - state.radarMorph) * rate;
     state.cipherMorph += (targetCipher - state.cipherMorph) * rate;
     state.waveMorph += (targetWave - state.waveMorph) * rate;
+    state.lockMorph += (targetLock - state.lockMorph) * rate;
+    state.clockMorph += (targetClock - state.clockMorph) * rate;
+    state.calendarMorph += (targetCalendar - state.calendarMorph) * rate;
 
     state.hitRegions.length = 0;
 
-    // Generous sizing across Portrait, Compact Mobile Landscape, and Large Screens
     const rOuter = isMobilePortrait
       ? 45.0 * U
       : isCompactLandscape
@@ -2940,12 +3700,14 @@
           : 28.5 * U;
     const cellR = rOuter / 3;
 
-    // In compact mobile landscape, shift hub left when side-by-side panels are active
-    const sideSplitModes = ['DIAL', 'LOGIN', 'AUTH_SPIN', 'IRIS_LOCK', 'RADAR_CONTAINER', 'CIPHER_CONTAINER'];
+    const sideSplitModes = [
+      'DIAL', 'LOGIN', 'AUTH_SPIN', 'IRIS_LOCK',
+      'RADAR_CONTAINER', 'CIPHER_CONTAINER', 'CLOCK_CONTAINER', 'CALENDAR_CONTAINER'
+    ];
     const useLeftHub = isCompactLandscape && sideSplitModes.includes(state.config);
     const cx = useLeftHub ? W * 0.34 : W * 0.5;
     const cy = isMobilePortrait
-      ? ((state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC') ? H * 0.48 : H * 0.35)
+      ? ((state.config === 'CONTROLS_PAGE' || state.config === 'CONFIRM_EXEC' || state.config === 'SCROLL_FEED') ? H * 0.48 : H * 0.35)
       : isCompactLandscape
         ? H * 0.52
         : H * 0.46;
@@ -2970,7 +3732,7 @@
       drawErrorNotification(W * 0.5);
     }
 
-    canvas.style.cursor = state.isDragging
+    canvas.style.cursor = (state.isDragging || state.isUnlockDragging || state.isScrollingFeed)
       ? 'grabbing'
       : (state.hoveredId ? 'pointer' : (state.config === 'DIAL' ? 'grab' : 'default'));
 
@@ -2987,6 +3749,24 @@
     state.sliders[track.index].value = +norm.toFixed(2);
   }
 
+  function updateUnlockSlider(clientX) {
+    if (!state.isUnlockDragging || !state.unlockTrackBounds) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const b = state.unlockTrackBounds;
+    const travel = Math.max(1, (b.x1 - b.x0) - b.handleW);
+    const prog = Math.max(0, Math.min(1, (x - b.x0 - b.handleW * 0.5) / travel));
+    state.lockDragProgress = prog;
+
+    if (prog >= 0.94) {
+      state.isUnlockDragging = false;
+      state.lockDragProgress = 0;
+      state.unlockFlash = 1.0;
+      state.config = 'DIAL';
+      spawnHexShockwave(PALETTE.accent, 1.75, 0.8);
+    }
+  }
+
   function getHitAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const x = clientX - rect.left;
@@ -3000,10 +3780,39 @@
     return null;
   }
 
+  canvas.addEventListener('wheel', e => {
+    if (state.config === 'SCROLL_FEED') {
+      e.preventDefault();
+      state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset + e.deltaY * 0.65));
+      state.scrollVelocity = 0;
+    }
+  }, { passive: false });
+
   canvas.addEventListener('pointerdown', e => {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    // Lock Screen Slide-to-Unlock interaction
+    if (state.config === 'LOCK_SCREEN' && state.unlockTrackBounds) {
+      const b = state.unlockTrackBounds;
+      if (x >= b.x0 - 2 * U && x <= b.x1 + 2 * U && y >= b.y0 && y <= b.y1) {
+        state.isUnlockDragging = true;
+        updateUnlockSlider(e.clientX);
+        return;
+      }
+    }
+
+    // Scrollable Feed Touch/Mouse Drag
+    if (state.config === 'SCROLL_FEED' && state.scrollViewport) {
+      const sv = state.scrollViewport;
+      if (x >= sv.x0 && x <= sv.x1 && y >= sv.y0 && y <= sv.y1) {
+        state.isScrollingFeed = true;
+        state.scrollLastY = y;
+        state.scrollVelocity = 0;
+        return;
+      }
+    }
 
     if (state.config === 'CONTROLS_PAGE') {
       for (let i = 0; i < state.sliderTracks.length; i++) {
@@ -3029,6 +3838,21 @@
   });
 
   canvas.addEventListener('pointermove', e => {
+    if (state.isUnlockDragging) {
+      updateUnlockSlider(e.clientX);
+      return;
+    }
+
+    if (state.isScrollingFeed) {
+      const rect = canvas.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const dy = state.scrollLastY - y;
+      state.scrollLastY = y;
+      state.scrollOffset = Math.max(0, Math.min(state.maxScroll, state.scrollOffset + dy));
+      state.scrollVelocity = dy * 28;
+      return;
+    }
+
     if (state.activeSliderId) {
       updateActiveSlider(e.clientX);
       return;
@@ -3054,6 +3878,16 @@
   });
 
   canvas.addEventListener('pointerup', e => {
+    if (state.isUnlockDragging) {
+      state.isUnlockDragging = false;
+      return;
+    }
+
+    if (state.isScrollingFeed) {
+      state.isScrollingFeed = false;
+      return;
+    }
+
     if (state.activeSliderId) {
       state.activeSliderId = null;
       return;
@@ -3080,6 +3914,8 @@
   });
 
   canvas.addEventListener('pointercancel', () => {
+    state.isUnlockDragging = false;
+    state.isScrollingFeed = false;
     state.activeSliderId = null;
     state.isDragging = false;
     state.pressedId = null;
