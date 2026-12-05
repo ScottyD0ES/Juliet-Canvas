@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Hexagon OS // Dynamic Lattice & Camera Rig</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #F3F4F5;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<canvas id="osCanvas"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('osCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // --- PALETTES (Daylight Lab & Night-Shift Bridge) ---
+  const THEMES = {
+    DAYLIGHT: {
+      bg: '#F3F4F5',
+      gridStroke: '#E3E5E7',
+      gridActiveStroke: '#CBD0D5',
+      gridFillPulse: 'rgba(200, 205, 210, 0.28)',
+      textPrimary: '#26292E',
+      textSecondary: '#7B8189',
+      textClock: '#B9BDC2',
+      bevelLight: '#D5D7DA',
+      bevelDark: '#BCBEC2',
+      bevelSeam: '#F3F4F5',
+      keyFill: '#B9BDC2',
+      keyStroke: '#A5A9AF',
+      lockTarget: '#D93829',
+      bayFill: '#F7F8F9',
+      bayStroke: '#B5B8BD',
+      pillFill: '#C8CACD',
+      pillHover: '#B9BCC0',
+      pillText: '#26292E',
+      confirmFill: '#4CAF50',
+      cancelFill: '#E53935',
+      accent: '#D93829',
+      sectorColors: ['#D93829', '#2E7D32', '#1565C0', '#EF6C00', '#6A1B9A', '#00838F']
+    },
+    NIGHT: {
+      bg: '#14171A',
+      gridStroke: '#22272C',
+      gridActiveStroke: '#384048',
+      gridFillPulse: 'rgba(80, 95, 110, 0.22)',
+      textPrimary: '#ECEFF1',
+      textSecondary: '#8A939E',
+      textClock: '#4F5761',
+      bevelLight: '#383E45',
+      bevelDark: '#262B30',
+      bevelSeam: '#14171A',
+      keyFill: '#485058',
+      keyStroke: '#626C77',
+      lockTarget: '#EF5350',
+      bayFill: '#1B1F24',
+      bayStroke: '#464E57',
+      pillFill: '#2C3238',
+      pillHover: '#373E46',
+      pillText: '#ECEFF1',
+      confirmFill: '#388E3C',
+      cancelFill: '#C62828',
+      accent: '#EF5350',
+      sectorColors: ['#EF5350', '#66BB6A', '#42A5F5', '#FFA726', '#AB47BC', '#26C6DA']
+    }
+  };
+
+  let currentThemeName = 'DAYLIGHT';
+  let T = THEMES[currentThemeName];
+
+  // --- SECTORS & MENU DEFINITIONS ---
+  const SECTORS = [
+    {
+      id: 'SYSTEM',
+      label: 'SYSTEM',
+      code: '01',
+      items: ['CORE DIAGNOSTICS', 'POWER & THERMAL', 'MEMORY ALLOCATION', 'LOCK TERMINAL']
+    },
+    {
+      id: 'NODES',
+      label: 'NODES',
+      code: '02',
+      items: ['MESH TOPOLOGY', 'ZIGBEE RELAYS', 'RADAR PRESENCE', 'BRIDGE TELEMETRY']
+    },
+    {
+      id: 'VAULT',
+      label: 'VAULT',
+      code: '03',
+      items: ['RGC36 CIPHER', 'KEYED ALPHABET', 'LOCAL ARCHIVES', 'VERIFY INTEGRITY']
+    },
+    {
+      id: 'MEDIA',
+      label: 'MEDIA',
+      code: '04',
+      items: ['AUDIO STREAM', 'JELLYFIN DECK', 'AMBIENT WAVE', 'OUTPUT ROUTING']
+    },
+    {
+      id: 'CHRONO',
+      label: 'CHRONO',
+      code: '05',
+      items: ['ORBITAL CLOCK', 'SHIFT SCHEDULE', 'TIMERS & ALARMS', 'SYNC NTP']
+    },
+    {
+      id: 'CONFIG',
+      label: 'CONFIG',
+      code: '06',
+      items: ['SWITCH PALETTE', 'LATTICE DENSITY', 'HAPTIC RESPONSE', 'RESET CAMERA']
+    }
+  ];
+
+  // --- WORLD & LATTICE CONSTANTS ---
+  // Flat-top hexagon geometry in World Space (base cell radius = 60 units)
+  const BASE_R = 60;
+  const SQRT3 = Math.sqrt(3);
+  const HEX_W = BASE_R * 2;
+  const HEX_H = BASE_R * SQRT3;
+  const COL_STEP = BASE_R * 1.5;
+  const ROW_STEP = HEX_H;
+
+  // States: 'LOCK_SCREEN' | 'HUB' | 'SECTOR_VIEW' | 'DIALOGUE'
+  let appState = 'LOCK_SCREEN';
+  let activeSectorIndex = -1;
+  let hoveredSectorIndex = -1;
+  let hoveredHitId = null;
+
+  // Dialogue state (2-cell staggered green/red buttons)
+  let dialogueContext = null; // { title, onConfirm, onCancel }
+
+  // Spring physics helper
+  function createSpring(val, stiffness = 170, damping = 22) {
+    return { val, target: val, vel: 0, stiffness, damping };
+  }
+  function stepSpring(s, dt) {
+    const force = (s.target - s.val) * s.stiffness;
+    s.vel = (s.vel + force * dt) * Math.exp(-s.damping * dt);
+    s.val += s.vel * dt;
+    if (Math.abs(s.target - s.val) < 0.0005 && Math.abs(s.vel) < 0.0005) {
+      s.val = s.target;
+      s.vel = 0;
+    }
+  }
+
+  // --- CAMERA RIG (World-to-Screen Projection with Mass & Inertia) ---
+  const camera = {
+    x: createSpring(0, 120, 19),
+    y: createSpring(0, 120, 19),
+    zoom: createSpring(1, 120, 19)
+  };
+
+  // --- MORPHABLE ELEMENTS ---
+  // Rotor Hub morph: 0 = 1.0x recessed lock socket, 1 = 3.0x beveled 6-segment rotor
+  const rotorMorph = createSpring(0, 150, 20);
+  const rotorAngle = createSpring(0, 140, 18);
+  let rotorSpinVel = 0;
+  let isDraggingRotor = false;
+  let lastRotorPointerAngle = 0;
+  let rotorDragMoved = false;
+
+  // Lock Key Tile (draggable grey hex at col 0, row +3 in world space)
+  const keyHome = axialToWorld(0, 3);
+  const keyTile = {
+    x: createSpring(keyHome.x, 220, 22),
+    y: createSpring(keyHome.y, 220, 22),
+    lift: createSpring(0, 240, 22),
+    opacity: createSpring(1, 180, 20),
+    dragging: false
+  };
+
+  // Content / Menu Morphs
+  const contentMorph = createSpring(0, 140, 20);
+  const dialogueMorph = createSpring(0, 170, 21);
+  const pillSprings = [
+    createSpring(0, 160, 20),
+    createSpring(0, 160, 20),
+    createSpring(0, 160, 20),
+    createSpring(0, 160, 20)
+  ];
+
+  // Interactive Lattice Ripples & Pointer Wake
+  const ripples = [];
+  let pointerScreen = { x: -9999, y: -9999, active: false };
+  let statusBanner = { text: '', alpha: 0, timer: 0 };
+
+  function showToast(text) {
+    statusBanner.text = text;
+    statusBanner.alpha = 1;
+    statusBanner.timer = 2.4;
+  }
+
+  // --- COORDINATE CONVERSIONS ---
+  // Odd-q flat-top hex grid coordinates -> World (x, y)
+  function axialToWorld(col, row) {
+    const x = col * COL_STEP;
+    const y = row * ROW_STEP + (Math.abs(col) % 2 === 1 ? ROW_STEP * 0.5 : 0);
+    return { x, y };
+  }
+
+  function worldToScreen(wx, wy) {
+    const z = camera.zoom.val;
+    return {
+      x: width * 0.5 + (wx - camera.x.val) * z,
+      y: height * 0.5 + (wy - camera.y.val) * z
+    };
+  }
+
+  function screenToWorld(sx, sy) {
+    const z = camera.zoom.val;
+    return {
+      x: (sx - width * 0.5) / z + camera.x.val,
+      y: (sy - height * 0.5) / z + camera.y.val
+    };
+  }
+
+  function triggerRipple(wx, wy, strength = 1.0, color = null) {
+    ripples.push({
+      x: wx,
+      y: wy,
+      radius: 0,
+      maxRadius: BASE_R * 12,
+      speed: BASE_R * 14,
+      strength,
+      color
+    });
+  }
+
+  // --- VIEWPORT & CAMERA TARGET COMPUTATION ---
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function isLandscapeWide() {
+    return width >= height * 1.15 && width >= 680;
+  }
+
+  function updateCameraTargets(immediate = false) {
+    // Base reference scale: on portrait lock screen, ~5 columns span screen width
+    // 5 columns = 4 * COL_STEP + HEX_W = 8 * BASE_R
+    const minDim = Math.min(width, height);
+    const lockZoom = isLandscapeWide()
+      ? Math.min(width, height) / (BASE_R * 9.5)
+      : width / (BASE_R * 8.1);
+
+    let targetX = 0;
+    let targetY = 0;
+    let targetZoom = lockZoom;
+
+    if (appState === 'LOCK_SCREEN') {
+      // Shift camera slightly down so (0,0) target sits cleanly above center and (0,3) key sits at lower thumb reach
+      targetX = 0;
+      targetY = isLandscapeWide() ? BASE_R * 1.1 : BASE_R * 1.25;
+      targetZoom = lockZoom;
+    } else if (appState === 'HUB') {
+      // Zoom out ~32% so the 3x rotor hub breathes inside the lattice
+      targetX = 0;
+      targetY = 0;
+      targetZoom = lockZoom * 0.72;
+    } else if (appState === 'DIALOGUE') {
+      // Rotor centered slightly higher so staggered green/red hex pills sit comfortably below
+      targetX = 0;
+      targetY = BASE_R * 1.35;
+      targetZoom = lockZoom * 0.70;
+    } else if (appState === 'SECTOR_VIEW') {
+      if (isLandscapeWide()) {
+        // Widescreen: zoom out wide (~13 cols) and pan camera right so 3x rotor settles in upper-left
+        // and large 4.5x content hexagon blooms flush against its lower-right facet
+        targetZoom = Math.min(width / (BASE_R * 19.5), height / (BASE_R * 12.2));
+        targetX = BASE_R * 3.15;
+        targetY = BASE_R * 1.15;
+      } else {
+        // Portrait: pan camera down so 3x rotor rests cleanly in upper third and 4 stretched hex pills stack below
+        targetZoom = lockZoom * 0.72;
+        targetX = 0;
+        targetY = BASE_R * 2.45;
+      }
+    }
+
+    camera.x.target = targetX;
+    camera.y.target = targetY;
+    camera.zoom.target = targetZoom;
+
+    if (immediate) {
+      camera.x.val = targetX;
+      camera.y.val = targetY;
+      camera.zoom.val = targetZoom;
+    }
+  }
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    updateCameraTargets(true);
+  }
+  window.addEventListener('resize', resize);
+
+  // --- STATE TRANSITIONS ---
+  function setAppState(newState, sectorIdx = -1) {
+    appState = newState;
+
+    if (newState === 'LOCK_SCREEN') {
+      activeSectorIndex = -1;
+      rotorMorph.target = 0;
+      contentMorph.target = 0;
+      dialogueMorph.target = 0;
+      pillSprings.forEach(p => (p.target = 0));
+      keyTile.x.target = keyHome.x;
+      keyTile.y.target = keyHome.y;
+      keyTile.opacity.target = 1;
+      keyTile.lift.target = 0;
+    } else if (newState === 'HUB') {
+      activeSectorIndex = -1;
+      rotorMorph.target = 1;
+      contentMorph.target = 0;
+      dialogueMorph.target = 0;
+      pillSprings.forEach(p => (p.target = 0));
+      keyTile.opacity.target = 0;
+    } else if (newState === 'DIALOGUE') {
+      rotorMorph.target = 1;
+      contentMorph.target = 0;
+      dialogueMorph.target = 1;
+      pillSprings.forEach(p => (p.target = 0));
+    } else if (newState === 'SECTOR_VIEW') {
+      if (sectorIdx >= 0) activeSectorIndex = sectorIdx;
+      rotorMorph.target = 1;
+      contentMorph.target = 1;
+      dialogueMorph.target = 0;
+      pillSprings.forEach((p, i) => {
+        p.target = 1;
+      });
+    }
+
+    updateCameraTargets(false);
+  }
+
+  function openConfirmDialogue(title, onConfirm) {
+    dialogueContext = {
+      title,
+      onConfirm,
+      onCancel: () => {
+        triggerRipple(0, BASE_R * 2.5, 0.9, T.cancelFill);
+        setAppState('HUB');
+      }
+    };
+    setAppState('DIALOGUE');
+  }
+
+  // --- GEOMETRY DRAWING HELPERS (World Space) ---
+  function traceFlatHex(cx, cy, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI / 3) * i;
+      const vx = cx + r * Math.cos(ang);
+      const vy = cy + r * Math.sin(ang);
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+  }
+
+  // Stretched flat-top hex pill (pointed 60-deg left/right caps, flat top/bottom)
+  function traceStretchedHex(cx, cy, totalWidth, height) {
+    const halfH = height * 0.5;
+    const capW = halfH / SQRT3; // exact 60-degree slope matching honeycomb edges
+    const flatHalfW = Math.max(0, totalWidth * 0.5 - capW);
+
+    ctx.beginPath();
+    ctx.moveTo(-flatHalfW + cx, cy - halfH);
+    ctx.lineTo(flatHalfW + cx, cy - halfH);
+    ctx.lineTo(flatHalfW + capW + cx, cy);
+    ctx.lineTo(flatHalfW + cx, cy + halfH);
+    ctx.lineTo(-flatHalfW + cx, cy + halfH);
+    ctx.lineTo(-flatHalfW - capW + cx, cy);
+    ctx.closePath();
+  }
+
+  function pointInFlatHex(px, py, cx, cy, r) {
+    const dx = Math.abs(px - cx);
+    const dy = Math.abs(py - cy);
+    if (dx > r || dy > r * SQRT3 * 0.5) return false;
+    return r * SQRT3 * 0.5 - dy >= (dx - r * 0.5) * SQRT3;
+  }
+
+  function pointInStretchedHex(px, py, cx, cy, totalWidth, height) {
+    const halfH = height * 0.5;
+    const capW = halfH / SQRT3;
+    const flatHalfW = Math.max(0, totalWidth * 0.5 - capW);
+    const dx = Math.abs(px - cx);
+    const dy = Math.abs(py - cy);
+    if (dy > halfH || dx > flatHalfW + capW) return false;
+    if (dx <= flatHalfW) return true;
+    return (dx - flatHalfW) / capW + dy / halfH <= 1.0;
+  }
+
+  // --- RENDER: BACKGROUND HONEYCOMB LATTICE ---
+  function drawLattice() {
+    const z = camera.zoom.val;
+    const topLeft = screenToWorld(0, 0);
+    const botRight = screenToWorld(width, height);
+
+    const minCol = Math.floor(topLeft.x / COL_STEP) - 2;
+    const maxCol = Math.ceil(botRight.x / COL_STEP) + 2;
+    const minRow = Math.floor(topLeft.y / ROW_STEP) - 2;
+    const maxRow = Math.ceil(botRight.y / ROW_STEP) + 2;
+
+    const pointerW = pointerScreen.active
+      ? screenToWorld(pointerScreen.x, pointerScreen.y)
+      : { x: 99999, y: 99999 };
+
+    ctx.lineWidth = 1.15 / z;
+
+    for (let col = minCol; col <= maxCol; col++) {
+      for (let row = minRow; row <= maxRow; row++) {
+        const pos = axialToWorld(col, row);
+        const distFromOrigin = Math.hypot(pos.x, pos.y);
+
+        // Calculate ripple energy at this cell
+        let waveEnergy = 0;
+        let rippleTint = null;
+        for (let i = 0; i < ripples.length; i++) {
+          const rp = ripples[i];
+          const d = Math.hypot(pos.x - rp.x, pos.y - rp.y);
+          const band = Math.abs(d - rp.radius);
+          if (band < BASE_R * 1.6) {
+            const falloff = (1 - band / (BASE_R * 1.6)) * (1 - rp.radius / rp.maxRadius) * rp.strength;
+            if (falloff > waveEnergy) {
+              waveEnergy = falloff;
+              rippleTint = rp.color;
+            }
+          }
+        }
+
+        // Subtle pointer proximity wake
+        const pDist = Math.hypot(pos.x - pointerW.x, pos.y - pointerW.y);
+        const pointerEnergy = pDist < BASE_R * 2.2 ? (1 - pDist / (BASE_R * 2.2)) * 0.45 : 0;
+
+        // Slightly soften grid contrast inside the open 3x rotor ring so it reads clean
+        const insideRotor = rotorMorph.val > 0.3 && distFromOrigin < BASE_R * 2.1;
+
+        traceFlatHex(pos.x, pos.y, BASE_R);
+
+        if (waveEnergy > 0.03 || pointerEnergy > 0.03) {
+          const energy = Math.min(1, waveEnergy + pointerEnergy);
+          if (rippleTint && waveEnergy > 0.08) {
+            ctx.save();
+            ctx.globalAlpha = energy * 0.22;
+            ctx.fillStyle = rippleTint;
+            ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.fillStyle = T.gridFillPulse;
+            ctx.save();
+            ctx.globalAlpha = energy;
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.strokeStyle = T.gridActiveStroke;
+        } else {
+          ctx.strokeStyle = T.gridStroke;
+        }
+
+        if (insideRotor) {
+          ctx.save();
+          ctx.globalAlpha = 1 - rotorMorph.val * 0.35;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  // --- RENDER: LOCK SCREEN ELEMENTS (Clock, Target Socket, Draggable Key) ---
+  function drawLockScreenLayer() {
+    const lockVisibility = 1 - rotorMorph.val;
+    if (lockVisibility <= 0.01) return;
+
+    const z = camera.zoom.val;
+    ctx.save();
+    ctx.globalAlpha = lockVisibility;
+
+    // 1. Minimalist Top Digital Clock anchored in world lattice above target socket
+    const now = new Date();
+    const hrs = now.getHours() % 12 || 12;
+    const mins = String(now.getMinutes()).padStart(2, '0');
+    const timeStr = `${hrs}:${mins}`;
+
+    ctx.fillStyle = T.textClock;
+    ctx.font = `300 ${BASE_R * 1.55}px "Segoe UI", -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(timeStr, 0, -BASE_R * 2.65);
+
+    // 2. Recessed empty slot where the key rests at (0, +3)
+    traceFlatHex(keyHome.x, keyHome.y, BASE_R * 0.96);
+    ctx.fillStyle = currentThemeName === 'DAYLIGHT' ? 'rgba(0,0,0,0.025)' : 'rgba(255,255,255,0.03)';
+    ctx.fill();
+
+    // 3. Target Red Hex Socket at (0, 0) — pulses gently as key approaches
+    const distToLock = Math.hypot(keyTile.x.val, keyTile.y.val);
+    const homeDist = Math.hypot(keyHome.x, keyHome.y);
+    const proximity = Math.max(0, Math.min(1, 1 - distToLock / homeDist));
+
+    traceFlatHex(0, 0, BASE_R * (1 + proximity * 0.04));
+    if (proximity > 0.1) {
+      ctx.fillStyle = T.lockTarget;
+      ctx.save();
+      ctx.globalAlpha = lockVisibility * proximity * 0.14;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.lineWidth = (2.4 + proximity * 1.4) / z;
+    ctx.strokeStyle = T.lockTarget;
+    ctx.stroke();
+
+    // 4. Draggable Solid Grey Key Hex
+    const keyScale = 1 + keyTile.lift.val * 0.09;
+    ctx.save();
+    ctx.translate(keyTile.x.val, keyTile.y.val);
+    ctx.scale(keyScale, keyScale);
+
+    if (keyTile.lift.val > 0.02) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.16)';
+      ctx.shadowBlur = (18 * keyTile.lift.val) / z;
+      ctx.shadowOffsetY = (8 * keyTile.lift.val) / z;
+    }
+
+    traceFlatHex(0, 0, BASE_R * 0.985);
+    ctx.fillStyle = T.keyFill;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 1.5 / z;
+    ctx.strokeStyle = T.keyStroke;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // --- RENDER: 3X DUAL-BEVEL ROTOR HUB ---
+  function drawRotorHub() {
+    const m = rotorMorph.val;
+    if (m <= 0.01) return;
+
+    const z = camera.zoom.val;
+    // Interpolates smoothly from 1.0x single-cell footprint to 3.0x 7-cell footprint
+    const outerR = BASE_R * (1 + 2 * m);
+    const bandWidth = outerR * (0.215 * m);
+    const midR = outerR - bandWidth * 0.5;
+    const innerR = outerR - bandWidth;
+    const seamGap = (2.6 * m) / z;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, m * 1.25);
+    ctx.rotate(rotorAngle.val);
+
+    for (let i = 0; i < 6; i++) {
+      // Flat-top hex segments: top, top-right, bottom-right, bottom, bottom-left, top-left
+      const a0 = -Math.PI / 2 + (i * Math.PI) / 3 - Math.PI / 6;
+      const a1 = a0 + Math.PI / 3;
+      const midAng = (a0 + a1) * 0.5;
+
+      const isActive = activeSectorIndex === i;
+      const isHovered = hoveredSectorIndex === i;
+      const popOut = (isActive ? 7 : isHovered ? 3.5 : 0) * m;
+      const ox = Math.cos(midAng) * popOut;
+      const oy = Math.sin(midAng) * popOut;
+
+      // Outer bevel trapezoid (midR -> outerR)
+      const p0Out = { x: ox + Math.cos(a0) * outerR, y: oy + Math.sin(a0) * outerR };
+      const p1Out = { x: ox + Math.cos(a1) * outerR, y: oy + Math.sin(a1) * outerR };
+      const p1Mid = { x: ox + Math.cos(a1) * midR, y: oy + Math.sin(a1) * midR };
+      const p0Mid = { x: ox + Math.cos(a0) * midR, y: oy + Math.sin(a0) * midR };
+
+      // Inner bevel trapezoid (innerR -> midR)
+      const p1In = { x: ox + Math.cos(a1) * innerR, y: oy + Math.sin(a1) * innerR };
+      const p0In = { x: ox + Math.cos(a0) * innerR, y: oy + Math.sin(a0) * innerR };
+
+      // Draw outer facet
+      ctx.beginPath();
+      ctx.moveTo(p0Out.x, p0Out.y);
+      ctx.lineTo(p1Out.x, p1Out.y);
+      ctx.lineTo(p1Mid.x, p1Mid.y);
+      ctx.lineTo(p0Mid.x, p0Mid.y);
+      ctx.closePath();
+      ctx.fillStyle = isActive
+        ? T.sectorColors[i]
+        : isHovered
+        ? T.keyStroke
+        : T.bevelDark;
+      ctx.fill();
+
+      // Draw inner facet
+      ctx.beginPath();
+      ctx.moveTo(p0Mid.x, p0Mid.y);
+      ctx.lineTo(p1Mid.x, p1Mid.y);
+      ctx.lineTo(p1In.x, p1In.y);
+      ctx.lineTo(p0In.x, p0In.y);
+      ctx.closePath();
+      ctx.fillStyle = isActive ? T.sectorColors[i] : T.bevelLight;
+      ctx.fill();
+
+      // Crisp radial seam divider between segments (matches reference #2)
+      ctx.beginPath();
+      ctx.moveTo(p0Out.x, p0Out.y);
+      ctx.lineTo(p0In.x, p0In.y);
+      ctx.lineWidth = seamGap;
+      ctx.strokeStyle = T.bevelSeam;
+      ctx.stroke();
+
+      // Subtle sector label along segment when expanded
+      if (m > 0.65) {
+        const labelR = midR;
+        const lx = ox + Math.cos(midAng) * labelR;
+        const ly = oy + Math.sin(midAng) * labelR;
+
+        ctx.save();
+        ctx.translate(lx, ly);
+        let textRot = midAng + Math.PI / 2;
+        if (Math.sin(midAng) > 0.25) textRot += Math.PI; // keep bottom labels upright
+        ctx.rotate(textRot);
+
+        ctx.globalAlpha = ((m - 0.65) / 0.35) * (isActive ? 1 : 0.72);
+        ctx.fillStyle = isActive ? '#FFFFFF' : T.textPrimary;
+        ctx.font = `600 ${BASE_R * 0.21}px "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(SECTORS[i].label, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+
+    // Center hub telemetry / quick-lock indicator (stays upright inside rotor)
+    if (m > 0.7 && appState !== 'LOCK_SCREEN') {
+      const centerAlpha = (m - 0.7) / 0.3;
+      ctx.save();
+      ctx.globalAlpha = centerAlpha;
+
+      const sector = activeSectorIndex >= 0 ? SECTORS[activeSectorIndex] : null;
+      ctx.fillStyle = T.textSecondary;
+      ctx.font = `600 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sector ? `SECTOR ${sector.code}` : 'HEXAGON OS', 0, -BASE_R * 0.26);
+
+      ctx.fillStyle = T.textPrimary;
+      ctx.font = `300 ${BASE_R * 0.44}px "Segoe UI", sans-serif`;
+      ctx.fillText(sector ? sector.label : 'STANDBY', 0, BASE_R * 0.14);
+
+      // Subtle lock/home affordance below center readout
+      ctx.fillStyle = hoveredHitId === 'HUB_CENTER_LOCK' ? T.accent : T.textSecondary;
+      ctx.font = `600 ${BASE_R * 0.19}px "Segoe UI", sans-serif`;
+      ctx.fillText(sector ? '[ RETURN HUB ]' : '[ LOCK ]', 0, BASE_R * 0.64);
+      ctx.restore();
+    }
+  }
+
+  // --- RENDER: STAGGERED 2-CELL ACTION BUTTONS (Reference #4: Green & Red Hex Pills) ---
+  function getDialogueButtonsWorld() {
+    // Left pill anchored at col -0.5, row +2.45; right pill staggered down by 0.5 * HEX_H
+    const pillW = BASE_R * 3.1;
+    const pillH = HEX_H * 0.92;
+    const left = {
+      id: 'DLG_CONFIRM',
+      x: -BASE_R * 1.15,
+      y: BASE_R * 3.35,
+      w: pillW,
+      h: pillH,
+      label: 'CONFIRM',
+      fill: T.confirmFill
+    };
+    const right = {
+      id: 'DLG_CANCEL',
+      x: BASE_R * 1.28,
+      y: BASE_R * 3.35 + HEX_H * 0.48,
+      w: pillW,
+      h: pillH,
+      label: 'CANCEL',
+      fill: T.cancelFill
+    };
+    return [left, right];
+  }
+
+  function drawDialogueLayer() {
+    const dm = dialogueMorph.val;
+    if (dm <= 0.01) return;
+
+    const z = camera.zoom.val;
+    const btns = getDialogueButtonsWorld();
+
+    ctx.save();
+    ctx.globalAlpha = dm;
+
+    btns.forEach((b, idx) => {
+      const scale = 0.72 + 0.28 * dm + (hoveredHitId === b.id ? 0.03 : 0);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(scale, scale);
+
+      traceStretchedHex(0, 0, b.w, b.h);
+      ctx.fillStyle = b.fill;
+      ctx.fill();
+      ctx.lineWidth = 2.4 / z;
+      ctx.strokeStyle = T.bayStroke;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `600 ${BASE_R * 0.28}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.label, 0, 0);
+      ctx.restore();
+    });
+
+    if (dialogueContext && dialogueContext.title) {
+      ctx.fillStyle = T.textPrimary;
+      ctx.font = `600 ${BASE_R * 0.26}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(dialogueContext.title, 0, BASE_R * 4.85);
+    }
+
+    ctx.restore();
+  }
+
+  // --- RENDER: SECTOR CONTENT (Widescreen 4.5x Hex Bay + Portrait Stretched Hex Pill Stack) ---
+  function getWidescreenBayWorld() {
+    // Positioned flush against lower-right sloped edge of 3x rotor hub (matching reference #3)
+    const bayR = BASE_R * 4.55;
+    // Center offset along 30-degree lower-right normal so edges align parallel with honeycomb
+    const dist = (BASE_R * 3 + bayR) * (SQRT3 * 0.5) + BASE_R * 0.14;
+    const ang = Math.PI / 6; // +30 deg (lower-right)
+    return {
+      x: Math.cos(ang) * dist,
+      y: Math.sin(ang) * dist,
+      r: bayR
+    };
+  }
+
+  function getPortraitPillsWorld() {
+    // 4 stretched horizontal hex pills stacked cleanly under the 3x rotor (matching reference #6)
+    const pillW = BASE_R * 5.75; // matches outer width of 3x rotor
+    const pillH = HEX_H * 0.72;
+    const stepY = HEX_H * 0.86;
+    const startY = BASE_R * 3.35;
+    const sector = activeSectorIndex >= 0 ? SECTORS[activeSectorIndex] : SECTORS[0];
+
+    return sector.items.map((label, idx) => ({
+      id: `MENU_ITEM_${idx}`,
+      index: idx,
+      label,
+      x: 0,
+      y: startY + idx * stepY,
+      w: pillW,
+      h: pillH
+    }));
+  }
+
+  function drawSectorContentLayer() {
+    const cm = contentMorph.val;
+    if (cm <= 0.01) return;
+
+    const z = camera.zoom.val;
+    const sector = activeSectorIndex >= 0 ? SECTORS[activeSectorIndex] : SECTORS[0];
+
+    if (isLandscapeWide()) {
+      // --- WIDESCREEN: Large 4.5x Flat-Top Content Hexagon (Reference #3) ---
+      const bay = getWidescreenBayWorld();
+      const scale = 0.25 + 0.75 * cm;
+
+      ctx.save();
+      ctx.globalAlpha = cm;
+      ctx.translate(bay.x, bay.y);
+      ctx.scale(scale, scale);
+
+      traceFlatHex(0, 0, bay.r);
+      ctx.fillStyle = T.bayFill;
+      ctx.fill();
+      ctx.lineWidth = 3.2 / z;
+      ctx.strokeStyle = T.bayStroke;
+      ctx.stroke();
+
+      // Header inside content hex
+      ctx.fillStyle = T.sectorColors[activeSectorIndex >= 0 ? activeSectorIndex : 0];
+      ctx.font = `600 ${BASE_R * 0.28}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`SECTOR ${sector.code} // ${sector.label}`, 0, -bay.r * 0.56);
+
+      // Interactive stretched hex rows inside the content bay
+      const rowW = bay.r * 1.48;
+      const rowH = HEX_H * 0.68;
+      const rowGap = HEX_H * 0.82;
+      const startY = -rowGap * 1.15;
+
+      sector.items.forEach((item, idx) => {
+        const ry = startY + idx * rowGap;
+        const hitId = `MENU_ITEM_${idx}`;
+        const hovered = hoveredHitId === hitId;
+
+        traceStretchedHex(0, ry, rowW, rowH);
+        ctx.fillStyle = hovered ? T.pillHover : T.pillFill;
+        ctx.fill();
+
+        ctx.fillStyle = T.pillText;
+        ctx.font = `600 ${BASE_R * 0.25}px "Segoe UI", sans-serif`;
+        ctx.fillText(item, 0, ry);
+      });
+
+      ctx.restore();
+    } else {
+      // --- PORTRAIT: 4 Stacked Stretched Horizontal Hex Pills (Reference #6) ---
+      const pills = getPortraitPillsWorld();
+
+      pills.forEach((p, idx) => {
+        const pm = pillSprings[idx].val;
+        if (pm <= 0.01) return;
+
+        const hovered = hoveredHitId === p.id;
+        const scaleX = 0.35 + 0.65 * cm + (hovered ? 0.02 : 0);
+        const scaleY = 0.5 + 0.5 * cm;
+
+        ctx.save();
+        ctx.globalAlpha = cm;
+        ctx.translate(p.x, p.y);
+        ctx.scale(scaleX, scaleY);
+
+        traceStretchedHex(0, 0, p.w, p.h);
+        ctx.fillStyle = hovered ? T.pillHover : T.pillFill;
+        ctx.fill();
+
+        ctx.fillStyle = T.pillText;
+        ctx.font = `600 ${BASE_R * 0.26}px "Segoe UI", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.label, 0, 0);
+        ctx.restore();
+      });
+    }
+  }
+
+  // --- RENDER: SUBTLE FLOATING TOAST FEEDBACK ---
+  function drawToast() {
+    if (statusBanner.alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = statusBanner.alpha;
+    ctx.fillStyle = T.textSecondary;
+    ctx.font = '600 12px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(statusBanner.text, width * 0.5, height - 24);
+    ctx.restore();
+  }
+
+  // --- HIT TESTING & INTERACTION ---
+  function hitTest(wx, wy) {
+    // 1. Lock Screen draggable key
+    if (appState === 'LOCK_SCREEN') {
+      if (pointInFlatHex(wx, wy, keyTile.x.val, keyTile.y.val, BASE_R * 1.15)) {
+        return { id: 'LOCK_KEY' };
+      }
+      return null;
+    }
+
+    // 2. Dialogue Green/Red Staggered Hex Pills
+    if (appState === 'DIALOGUE' && dialogueMorph.val > 0.5) {
+      const btns = getDialogueButtonsWorld();
+      for (const b of btns) {
+        if (pointInStretchedHex(wx, wy, b.x, b.y, b.w, b.h)) {
+          return { id: b.id, button: b };
+        }
+      }
+    }
+
+    // 3. Sector Content Items (Widescreen bay rows or Portrait stretched pills)
+    if (appState === 'SECTOR_VIEW' && contentMorph.val > 0.5) {
+      if (isLandscapeWide()) {
+        const bay = getWidescreenBayWorld();
+        const rowW = bay.r * 1.48;
+        const rowH = HEX_H * 0.68;
+        const rowGap = HEX_H * 0.82;
+        const startY = bay.y - rowGap * 1.15;
+        for (let idx = 0; idx < 4; idx++) {
+          const ry = startY + idx * rowGap;
+          if (pointInStretchedHex(wx, wy, bay.x, ry, rowW, rowH)) {
+            return { id: `MENU_ITEM_${idx}`, index: idx };
+          }
+        }
+      } else {
+        const pills = getPortraitPillsWorld();
+        for (const p of pills) {
+          if (pointInStretchedHex(wx, wy, p.x, p.y, p.w, p.h)) {
+            return { id: p.id, index: p.index };
+          }
+        }
+      }
+    }
+
+    // 4. Rotor Hub Ring Segments & Center Socket
+    if (rotorMorph.val > 0.5) {
+      const dist = Math.hypot(wx, wy);
+      const outerR = BASE_R * 3;
+      const innerR = outerR * (1 - 0.215);
+
+      if (dist <= innerR * 0.85) {
+        return { id: 'HUB_CENTER_LOCK' };
+      }
+      if (dist >= innerR * 0.9 && dist <= outerR * 1.08) {
+        let ang = Math.atan2(wy, wx) - rotorAngle.val;
+        // Normalize angle to match segment indexing (-2pi/3 start)
+        ang = ((ang + Math.PI * 4 + (2 * Math.PI) / 3) % (Math.PI * 2));
+        const segIdx = Math.floor(ang / (Math.PI / 3)) % 6;
+        return { id: `ROTOR_SEG_${segIdx}`, segIdx };
+      }
+    }
+
+    return null;
+  }
+
+  function handleMenuAction(idx) {
+    const sector = SECTORS[activeSectorIndex >= 0 ? activeSectorIndex : 0];
+    const itemLabel = sector.items[idx];
+    triggerRipple(0, 0, 1.0, T.sectorColors[activeSectorIndex]);
+
+    if (itemLabel === 'LOCK TERMINAL') {
+      openConfirmDialogue('CONFIRM TERMINAL LOCK?', () => {
+        triggerRipple(0, 0, 1.2, T.lockTarget);
+        setAppState('LOCK_SCREEN');
+      });
+      return;
+    }
+
+    if (itemLabel === 'SWITCH PALETTE') {
+      currentThemeName = currentThemeName === 'DAYLIGHT' ? 'NIGHT' : 'DAYLIGHT';
+      T = THEMES[currentThemeName];
+      document.body.style.background = T.bg;
+      showToast(`PALETTE // ${currentThemeName}`);
+      return;
+    }
+
+    if (itemLabel === 'RESET CAMERA') {
+      setAppState('HUB');
+      showToast('CAMERA // CENTERED');
+      return;
+    }
+
+    showToast(`${sector.label} // ${itemLabel} EXECUTED`);
+  }
+
+  // --- POINTER EVENTS ---
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointerScreen = { x: e.clientX, y: e.clientY, active: true };
+    const w = screenToWorld(e.clientX, e.clientY);
+    const hit = hitTest(w.x, w.y);
+
+    if (hit && hit.id === 'LOCK_KEY') {
+      keyTile.dragging = true;
+      keyTile.lift.target = 1;
+      triggerRipple(keyTile.x.val, keyTile.y.val, 0.6);
+      return;
+    }
+
+    if (hit && hit.id.startsWith('ROTOR_SEG_')) {
+      isDraggingRotor = true;
+      rotorDragMoved = false;
+      lastRotorPointerAngle = Math.atan2(w.y, w.x);
+      rotorSpinVel = 0;
+      return;
+    }
+
+    // Tap empty lattice to emit a subtle tactile ripple
+    if (!hit) {
+      triggerRipple(w.x, w.y, 0.55);
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    pointerScreen = { x: e.clientX, y: e.clientY, active: true };
+    const w = screenToWorld(e.clientX, e.clientY);
+
+    if (keyTile.dragging) {
+      keyTile.x.val = w.x;
+      keyTile.y.val = w.y;
+      keyTile.x.target = w.x;
+      keyTile.y.target = w.y;
+
+      // Magnetic snap assist when close to (0, 0) lock socket
+      const dist = Math.hypot(w.x, w.y);
+      if (dist < BASE_R * 0.72) {
+        keyTile.dragging = false;
+        keyTile.x.target = 0;
+        keyTile.y.target = 0;
+        keyTile.lift.target = 0;
+        triggerRipple(0, 0, 1.35, T.lockTarget);
+        setAppState('HUB');
+      }
+      return;
+    }
+
+    if (isDraggingRotor) {
+      const curAng = Math.atan2(w.y, w.x);
+      let delta = curAng - lastRotorPointerAngle;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      if (Math.abs(delta) > 0.015) rotorDragMoved = true;
+      rotorAngle.val += delta;
+      rotorAngle.target = rotorAngle.val;
+      rotorSpinVel = delta * 45;
+      lastRotorPointerAngle = curAng;
+      return;
+    }
+
+    const hit = hitTest(w.x, w.y);
+    hoveredHitId = hit ? hit.id : null;
+    hoveredSectorIndex = hit && hit.id.startsWith('ROTOR_SEG_') ? hit.segIdx : -1;
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+  });
+
+  canvas.addEventListener('pointerup', e => {
+    const w = screenToWorld(e.clientX, e.clientY);
+
+    if (keyTile.dragging) {
+      keyTile.dragging = false;
+      keyTile.lift.target = 0;
+      const dist = Math.hypot(w.x, w.y);
+      if (dist < BASE_R * 1.05) {
+        keyTile.x.target = 0;
+        keyTile.y.target = 0;
+        triggerRipple(0, 0, 1.35, T.lockTarget);
+        setAppState('HUB');
+      } else {
+        // Spring smoothly back to lower socket
+        keyTile.x.target = keyHome.x;
+        keyTile.y.target = keyHome.y;
+      }
+      return;
+    }
+
+    if (isDraggingRotor) {
+      isDraggingRotor = false;
+      if (rotorDragMoved) {
+        // Snap rotor smoothly to nearest 60-degree detent
+        const step = Math.PI / 3;
+        const projected = rotorAngle.val + rotorSpinVel * 0.12;
+        rotorAngle.target = Math.round(projected / step) * step;
+      } else {
+        // Clean click on a rotor segment -> morph camera & open sector view
+        const hit = hitTest(w.x, w.y);
+        if (hit && hit.id.startsWith('ROTOR_SEG_')) {
+          triggerRipple(0, 0, 1.1, T.sectorColors[hit.segIdx]);
+          if (appState === 'SECTOR_VIEW' && activeSectorIndex === hit.segIdx) {
+            setAppState('HUB');
+          } else {
+            setAppState('SECTOR_VIEW', hit.segIdx);
+          }
+        }
+      }
+      return;
+    }
+
+    const hit = hitTest(w.x, w.y);
+    if (!hit) return;
+
+    if (hit.id === 'HUB_CENTER_LOCK') {
+      if (appState === 'SECTOR_VIEW' || appState === 'DIALOGUE') {
+        triggerRipple(0, 0, 0.8);
+        setAppState('HUB');
+      } else if (appState === 'HUB') {
+        openConfirmDialogue('LOCK SYSTEM TERMINAL?', () => {
+          triggerRipple(0, 0, 1.2, T.lockTarget);
+          setAppState('LOCK_SCREEN');
+        });
+      }
+    } else if (hit.id === 'DLG_CONFIRM' && dialogueContext) {
+      dialogueContext.onConfirm();
+    } else if (hit.id === 'DLG_CANCEL' && dialogueContext) {
+      dialogueContext.onCancel();
+    } else if (hit.id.startsWith('MENU_ITEM_')) {
+      handleMenuAction(hit.index);
+    }
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    pointerScreen.active = false;
+    hoveredHitId = null;
+    hoveredSectorIndex = -1;
+  });
+
+  // --- MAIN ANIMATION LOOP ---
+  let lastTime = performance.now();
+
+  function tick(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    // Step camera springs
+    stepSpring(camera.x, dt);
+    stepSpring(camera.y, dt);
+    stepSpring(camera.zoom, dt);
+
+    // Step shape & morph springs
+    stepSpring(rotorMorph, dt);
+    stepSpring(rotorAngle, dt);
+    stepSpring(keyTile.x, dt);
+    stepSpring(keyTile.y, dt);
+    stepSpring(keyTile.lift, dt);
+    stepSpring(keyTile.opacity, dt);
+    stepSpring(contentMorph, dt);
+    stepSpring(dialogueMorph, dt);
+    pillSprings.forEach(p => stepSpring(p, dt));
+
+    // Update lattice ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      ripples[i].radius += ripples[i].speed * dt;
+      if (ripples[i].radius >= ripples[i].maxRadius) {
+        ripples.splice(i, 1);
+      }
+    }
+
+    // Update toast timer
+    if (statusBanner.timer > 0) {
+      statusBanner.timer -= dt;
+      if (statusBanner.timer <= 0.4) {
+        statusBanner.alpha = Math.max(0, statusBanner.timer / 0.4);
+      }
+    }
+
+    // Clear canvas
+    ctx.fillStyle = T.bg;
+    ctx.fillRect(0, 0, width, height);
+
+    // Enter World Camera Space
+    ctx.save();
+    ctx.translate(width * 0.5, height * 0.5);
+    ctx.scale(camera.zoom.val, camera.zoom.val);
+    ctx.translate(-camera.x.val, -camera.y.val);
+
+    drawLattice();
+    drawLockScreenLayer();
+    drawSectorContentLayer();
+    drawDialogueLayer();
+    drawRotorHub();
+
+    ctx.restore();
+
+    drawToast();
+    requestAnimationFrame(tick);
+  }
+
+  resize();
+  setAppState('LOCK_SCREEN');
+  updateCameraTargets(true);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
