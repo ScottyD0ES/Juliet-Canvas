@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Hexagon OS // Tile-Substrate Lattice & Camera Rig</title>
 <style>
   * {
@@ -14,17 +14,17 @@
     -webkit-touch-callout: none;
   }
   html, body {
-    width: 100%;
-    height: 100%;
+    width: 100dvw;
+    height: 100dvh;
     overflow: hidden;
-    background: #F2F3F5;
+    background: #EAECEF;
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
     touch-action: none;
   }
   canvas {
     display: block;
-    width: 100%;
-    height: 100%;
+    width: 100dvw;
+    height: 100dvh;
   }
 </style>
 </head>
@@ -41,13 +41,10 @@
       bg: '#EAECEF',
       tileFill: '#F4F5F7',
       tileHoverFill: '#ECEEF1',
-      tileSeam: '#E0E3E7',
-      tileElevatedFill: '#FFFFFF',
-      tileElevatedBorder: '#C4C8CE',
-      tileShadow: 'rgba(18, 22, 28, 0.10)',
+      tileSeam: '#D5D9DF',
+      tileShadow: 'rgba(18, 22, 28, 0.11)',
       textPrimary: '#1A1D21',
       textSecondary: '#5F6670',
-      textMuted: '#989FA8',
       clockFill: '#AEB4BC',
       bevelOuter: '#B8BCC2',
       bevelInner: '#D4D6DA',
@@ -57,10 +54,11 @@
       dotInactive: '#B8BCC2',
       dotActive: '#236E6C',
       accentTeal: '#236E6C',
-      accentTealSoft: 'rgba(35, 110, 108, 0.13)',
+      accentTealSoft: 'rgba(35, 110, 108, 0.14)',
+      accentAmber: '#D9822B',
       lockTarget: '#D93829',
-      keyFill: '#B6BBC2',
-      keyStroke: '#9DA3AB',
+      keyFill: '#AEB3BA',
+      keyStroke: '#9399A2',
       stripFill: '#E1E4E8',
       stripHover: '#D5D9DF',
       stripStroke: '#C3C8CE',
@@ -78,13 +76,10 @@
       bg: '#101316',
       tileFill: '#161A1E',
       tileHoverFill: '#1C2126',
-      tileSeam: '#0E1013',
-      tileElevatedFill: '#1E2329',
-      tileElevatedBorder: '#38404A',
-      tileShadow: 'rgba(0, 0, 0, 0.42)',
+      tileSeam: '#232830',
+      tileShadow: 'rgba(0, 0, 0, 0.45)',
       textPrimary: '#F0F3F6',
       textSecondary: '#949CA6',
-      textMuted: '#58606B',
       clockFill: '#545C66',
       bevelOuter: '#2A3037',
       bevelInner: '#3B424B',
@@ -94,10 +89,11 @@
       dotInactive: '#3F4751',
       dotActive: '#4DB6AC',
       accentTeal: '#4DB6AC',
-      accentTealSoft: 'rgba(77, 182, 172, 0.15)',
+      accentTealSoft: 'rgba(77, 182, 172, 0.16)',
+      accentAmber: '#FFB74D',
       lockTarget: '#EF5350',
-      keyFill: '#454D57',
-      keyStroke: '#5F6975',
+      keyFill: '#4D5560',
+      keyStroke: '#667180',
       stripFill: '#22272E',
       stripHover: '#2B323B',
       stripStroke: '#38404A',
@@ -119,7 +115,6 @@
   // --- WORLD LATTICE GEOMETRY (FILLED SOLID TILES) ---
   const BASE_R = 60;
   const SQRT3 = Math.sqrt(3);
-  const HEX_W = BASE_R * 2;
   const HEX_H = BASE_R * SQRT3;
   const COL_STEP = BASE_R * 1.5;
   const ROW_STEP = HEX_H;
@@ -131,10 +126,13 @@
     };
   }
 
+  // Deterministic pseudo-random per tile coordinate for staggered pop-in/out
+  function tileHash(col, row) {
+    const s = Math.sin(col * 127.1 + row * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+
   // --- SECTORS & SUB-MENUS ---
-  // Segment i unrotated mid-angle = -PI/2 + i*(PI/3):
-  // 0: NODES (Top), 1: MEDIA (Top-Right), 2: CONFIG (Bottom-Right),
-  // 3: TOOLS (Bottom Detent), 4: SYSTEM (Bottom-Left), 5: VAULT (Top-Left)
   const SECTORS = [
     {
       id: 'NODES',
@@ -163,7 +161,7 @@
       items: [
         { title: 'DISPLAY PALETTE', tag: 'LIGHT / DARK', action: 'TOGGLE_THEME' },
         { title: 'LATTICE RESPONSE', tag: 'TELEMETRY', module: 'DIAGNOSTICS' },
-        { title: 'SESSION STANDBY', tag: 'LOCK', action: 'CONFIRM_LOCK' }
+        { title: 'LOCK TERMINAL', tag: 'STANDBY', action: 'TO_LOCK' }
       ]
     },
     {
@@ -182,8 +180,8 @@
       code: 'SEC-05',
       items: [
         { title: 'CORE DIAGNOSTICS', tag: 'SUBSYSTEMS', module: 'DIAGNOSTICS' },
-        { title: 'OPERATOR PROFILE', tag: 'SWITCH ID', action: 'TO_LOGIN' },
-        { title: 'TERMINAL LOCK', tag: 'STANDBY', action: 'CONFIRM_LOCK' }
+        { title: 'WARM REBOOT', tag: 'CYCLE OS', action: 'CONFIRM_REBOOT' },
+        { title: 'POWER SHUTDOWN', tag: 'OFFLINE', action: 'CONFIRM_SHUTDOWN' }
       ]
     },
     {
@@ -198,9 +196,13 @@
     }
   ];
 
-  // --- SYSTEM STATES ---
-  // 'LOCK_SCREEN' -> 'STARTUP' -> 'AUTH_SPIN' -> 'OPERATOR_LOGIN' -> 'HUB' -> 'MODULE_VIEW' -> 'DIALOGUE' -> 'SHUTDOWN'
-  let appState = 'LOCK_SCREEN';
+  // --- SYSTEM LIFECYCLE STATES ---
+  // Startup Queue Progression:
+  // 'QUEUE_TILES' (Frame 1: spaced tiles pop in) -> 'QUEUE_FIELD' (Frame 2: tiles settle into unified grid)
+  // -> 'QUEUE_READY' (Frame 3: center hex cell fills medium grey) -> 'STARTUP' (expands to ring -> divides into 6 segments)
+  // -> 'AUTH_SPIN' -> 'OPERATOR_LOGIN' -> 'HUB' <-> 'MODULE_VIEW' / 'DIALOGUE'
+  // Independent states: 'LOCK_SCREEN' (lock/unlock), 'REBOOT' (warm cycle), 'SHUTDOWN' (power-off collapse)
+  let appState = 'QUEUE_TILES';
   let stateTimer = 0;
   let operatorProfile = { id: 'OP-01 // LVL-04', name: 'SCOTT // ADMIN' };
   let faultActive = false;
@@ -222,11 +224,11 @@
   let mediaPlaying = true;
   let eventLogScroll = 0;
   const eventLogs = [
-    '09:58:04 // TILE SUBSTRATE CALIBRATED',
+    '09:58:04 // TILE SUBSTRATE POPULATED',
     '09:58:11 // OPERATOR HANDSHAKE OK',
     '09:58:19 // ZIGBEE MESH HEARTBEAT',
     '09:58:27 // RGC36 ROTOR INDEXED',
-    '09:58:35 // CAMERA RIG SYNCHRONIZED',
+    '09:58:35 // LANDSCAPE RIG CALIBRATED',
     '09:58:42 // THERMAL ENVELOPE 34C',
     '09:58:51 // TELEMETRY BUFFER READY',
     '09:59:02 // ALL 6 SECTORS NOMINAL'
@@ -255,15 +257,19 @@
 
   // --- CAMERA RIG ---
   const camera = {
-    x: makeSpring(0, 110, 18),
-    y: makeSpring(0, 110, 18),
-    zoom: makeSpring(1, 110, 18)
+    x: makeSpring(0, 115, 19),
+    y: makeSpring(0, 115, 19),
+    zoom: makeSpring(1, 115, 19)
   };
 
-  // --- TILE-CONTOUR & MORPH SPRINGS ---
-  const lockUIAlpha = makeSpring(1, 170, 22);       // Lock clock, socket & grey trigger tile
-  const rotorMorph = makeSpring(0, 135, 19);        // 0 = dormant floor tiles, 1 = 3.0x elevated rotor
-  const segmentDeploy = [0, 1, 2, 3, 4, 5].map(() => makeSpring(0, 165, 20));
+  // --- QUEUE, TILE & MORPH SPRINGS ---
+  const tilePopProgress = makeSpring(0, 85, 18);     // Frame 1: staggered tile appearance (0 -> 1)
+  const tileTessellation = makeSpring(0, 110, 19);   // Frame 2: spaced tiles (0.76) -> full flush tessellation (1.0)
+  const powerCellAlpha = makeSpring(0, 155, 20);     // Frame 3: center grey hex cell fill (0 -> 1)
+  const powerCellHover = makeSpring(0, 210, 22);
+  const lockUIAlpha = makeSpring(0, 165, 21);        // Lock screen UI (clock + red target + key tile)
+  const rotorMorph = makeSpring(0, 130, 19);         // 0 = 1.0x single hex cell, 1 = 3.0x ring
+  const segmentDivide = makeSpring(0, 150, 20);      // 0 = unified solid hex ring, 1 = divided into 6 segments
   const rotorAngle = makeSpring(0, 140, 19);
   const innerDotsAngle = makeSpring(0, 125, 18);
   const innerDotsScale = makeSpring(0, 150, 20);
@@ -271,9 +277,9 @@
   const moduleMorph = makeSpring(0, 135, 19);
   const dialogueMorph = makeSpring(0, 160, 20);
   const topBarMorph = makeSpring(0, 155, 20);
-  const startupBarProgress = makeSpring(0, 95, 18);
+  const statusBarProgress = makeSpring(0, 100, 18);
 
-  // Tap/Drag Grey Key Tile at (0, +3)
+  // Lock screen key tile at (0, +3)
   const keyHome = axialToWorld(0, 3);
   const keyTile = {
     x: makeSpring(keyHome.x, 220, 22),
@@ -297,52 +303,63 @@
       x: wx,
       y: wy,
       r: 0,
-      maxR: BASE_R * 14,
-      speed: BASE_R * 15,
+      maxR: BASE_R * 15,
+      speed: BASE_R * 16,
       strength,
       tint
     });
   }
 
-  // --- VIEWPORT & CAMERA TARGETS ---
+  // --- VIEWPORT & RESPONSIVE CAMERA RIG (PORTRAIT + LANDSCAPE + LARGE SCREENS) ---
   let width = window.innerWidth;
   let height = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   function isWideScreen() {
-    return width >= height * 1.15 && width >= 680;
+    return width >= height * 1.12 && width >= 620;
   }
 
   function updateCameraTargets(immediate = false) {
-    const baseLockZoom = isWideScreen()
-      ? Math.min(width, height) / (BASE_R * 9.2)
+    const baseZoom = isWideScreen()
+      ? Math.min(height / (BASE_R * 8.4), width / (BASE_R * 14.5))
       : width / (BASE_R * 7.8);
 
     let tx = 0;
     let ty = 0;
-    let tz = baseLockZoom;
+    let tz = baseZoom;
 
-    if (appState === 'LOCK_SCREEN') {
-      tx = 0;
-      ty = isWideScreen() ? BASE_R * 1.05 : BASE_R * 1.25;
-      tz = baseLockZoom;
-    } else if (appState === 'STARTUP' || appState === 'AUTH_SPIN' || appState === 'SHUTDOWN') {
+    if (
+      appState === 'QUEUE_TILES' ||
+      appState === 'QUEUE_FIELD' ||
+      appState === 'QUEUE_READY' ||
+      appState === 'STARTUP' ||
+      appState === 'AUTH_SPIN' ||
+      appState === 'REBOOT' ||
+      appState === 'SHUTDOWN'
+    ) {
       tx = 0;
       ty = 0;
-      tz = baseLockZoom * 0.86;
-    } else if (appState === 'OPERATOR_LOGIN' || appState === 'HUB' || appState === 'DIALOGUE') {
-      // Closer, crisp zoom on the rotor dial so labels and inner dots read effortlessly
+      tz = baseZoom * 0.92;
+    } else if (appState === 'LOCK_SCREEN') {
       tx = 0;
-      ty = isWideScreen() ? BASE_R * 0.85 : BASE_R * 1.05;
-      tz = baseLockZoom * 0.86;
+      ty = isWideScreen() ? BASE_R * 0.65 : BASE_R * 1.25;
+      tz = baseZoom * 0.92;
+    } else if (appState === 'OPERATOR_LOGIN' || appState === 'HUB' || appState === 'DIALOGUE') {
+      if (isWideScreen()) {
+        tx = BASE_R * 3.1;
+        ty = 0;
+        tz = baseZoom * 0.94;
+      } else {
+        tx = 0;
+        ty = BASE_R * 1.05;
+        tz = baseZoom * 0.88;
+      }
     } else if (appState === 'MODULE_VIEW') {
       if (isWideScreen()) {
-        // Widescreen: rotor shifts left while enlarged 5.3x content tile takes center-right stage
-        tz = Math.min(width / (BASE_R * 18.2), height / (BASE_R * 11.2));
-        tx = BASE_R * 4.2;
-        ty = BASE_R * 1.15;
+        tz = Math.min(height / (BASE_R * 10.6), width / (BASE_R * 17.5));
+        tx = BASE_R * 4.35;
+        ty = BASE_R * 0.75;
       } else {
-        // Portrait: camera pans down so rotor docks cleanly in top header while 4.65x content tile owns center stage
         tz = width / (BASE_R * 9.8);
         tx = 0;
         ty = BASE_R * 4.55;
@@ -379,52 +396,79 @@
     };
   }
 
-  // --- STATE TRANSITIONS (DISTINCT LOCK, STARTUP & SHUTDOWN CHOREOGRAPHY) ---
+  // --- STATE TRANSITIONS ---
   function enterState(next) {
     appState = next;
     stateTimer = 0;
 
-    if (next === 'LOCK_SCREEN') {
-      activeModule = null;
-      dialogueContext = null;
-      lockUIAlpha.target = 1;
+    if (next === 'QUEUE_TILES') {
+      // Step 1 (Reference Frame 1): Spaced hexagonal tiles pop in staggered across the field
+      tilePopProgress.val = 0;
+      tilePopProgress.target = 1;
+      tileTessellation.val = 0;
+      tileTessellation.target = 0;
+      powerCellAlpha.val = 0;
+      powerCellAlpha.target = 0;
+      lockUIAlpha.val = 0;
+      lockUIAlpha.target = 0;
+      rotorMorph.val = 0;
       rotorMorph.target = 0;
-      segmentDeploy.forEach(s => (s.target = 0));
+      segmentDivide.val = 0;
+      segmentDivide.target = 0;
+      innerDotsScale.val = 0;
+      innerDotsScale.target = 0;
+      stripsMorph.val = 0;
+      stripsMorph.target = 0;
+      moduleMorph.val = 0;
+      moduleMorph.target = 0;
+      dialogueMorph.val = 0;
+      dialogueMorph.target = 0;
+      topBarMorph.val = 0;
+      topBarMorph.target = 0;
+      statusBarProgress.val = 0;
+      statusBarProgress.target = 0;
+    } else if (next === 'QUEUE_FIELD') {
+      // Step 2 (Reference Frame 2): Spaced tiles close gaps to form unified flush honeycomb field
+      tilePopProgress.target = 1;
+      tileTessellation.target = 1;
+    } else if (next === 'QUEUE_READY') {
+      // Step 3 (Reference Frame 3): Single grey cell fills in the exact center (0, 0)
+      tilePopProgress.target = 1;
+      tileTessellation.target = 1;
+      powerCellAlpha.target = 1;
+      rotorMorph.target = 0;
+      segmentDivide.target = 0;
       innerDotsScale.target = 0;
       stripsMorph.target = 0;
       moduleMorph.target = 0;
       dialogueMorph.target = 0;
       topBarMorph.target = 0;
-      startupBarProgress.val = 0;
-      startupBarProgress.target = 0;
-      keyTile.x.target = keyHome.x;
-      keyTile.y.target = keyHome.y;
-      keyTile.lift.target = 0;
     } else if (next === 'STARTUP') {
-      // Distinct Cold-Boot Animation:
-      // 1. Lock screen tiles recede smoothly
-      // 2. Central 7-tile cluster rises & blooms into 3.0x rotor frame
-      // 3. 6 beveled segments unfold sequentially + lattice-contoured LOADING bar fills
+      // Startup Animation:
+      // Center grey hex expands outward into a hollow ring -> divides into 6 beveled segments
+      powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
+      rotorMorph.val = 0;
       rotorMorph.target = 1;
+      segmentDivide.val = 0;
+      segmentDivide.target = 0; // Divides at t = 0.44s once ring reaches outer diameter
       innerDotsScale.target = 0;
       stripsMorph.target = 0;
       moduleMorph.target = 0;
       dialogueMorph.target = 0;
       topBarMorph.target = 1;
-      rotorAngle.val = -Math.PI / 3;
+      rotorAngle.val = 0;
       rotorAngle.target = 0;
       activeSectorIdx = 3;
-      startupBarProgress.val = 0;
-      startupBarProgress.target = 1;
-      addRipple(0, 0, 1.4, T.accentTeal);
-      pushLog('COLD BOOT // ELEVATING TILE MATRIX');
+      statusBarProgress.val = 0;
+      statusBarProgress.target = 1;
+      addRipple(0, 0, 1.45, T.accentTeal);
+      pushLog('COLD STARTUP // RING EXPANSION');
     } else if (next === 'AUTH_SPIN') {
-      // 6 inner vertex tiles elevate as dots and spin 720 deg to lock phase
       innerDotsScale.target = 1;
       innerDotsAngle.val = 0;
       innerDotsAngle.target = Math.PI * 4;
-      pushLog('AUTH // SYNCHRONIZING 6-NODE ROTOR');
+      pushLog('AUTH // 6-NODE PHASE LOCK');
     } else if (next === 'OPERATOR_LOGIN') {
       innerDotsScale.target = 0;
       stripsMorph.target = 1;
@@ -434,9 +478,10 @@
     } else if (next === 'HUB') {
       activeModule = null;
       dialogueContext = null;
+      powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
       rotorMorph.target = 1;
-      segmentDeploy.forEach(s => (s.target = 1));
+      segmentDivide.target = 1;
       innerDotsScale.target = 1;
       stripsMorph.target = 1;
       moduleMorph.target = 0;
@@ -452,19 +497,56 @@
       moduleMorph.target = 0;
       dialogueMorph.target = 1;
       topBarMorph.target = 1;
+    } else if (next === 'LOCK_SCREEN') {
+      // Lock Screen Animation (Distinct from Startup & Shutdown)
+      activeModule = null;
+      dialogueContext = null;
+      powerCellAlpha.target = 0;
+      lockUIAlpha.target = 1;
+      rotorMorph.target = 0;
+      segmentDivide.target = 0;
+      innerDotsScale.target = 0;
+      stripsMorph.target = 0;
+      moduleMorph.target = 0;
+      dialogueMorph.target = 0;
+      topBarMorph.target = 0;
+      keyTile.x.val = keyHome.x;
+      keyTile.y.val = keyHome.y;
+      keyTile.x.target = keyHome.x;
+      keyTile.y.target = keyHome.y;
+      keyTile.lift.target = 0;
+      addRipple(0, 0, 0.9, T.lockTarget);
+      pushLog('TERMINAL LOCKED // STANDBY');
+    } else if (next === 'REBOOT') {
+      // Warm Reboot Animation (Distinct 2-stage cycle)
+      activeModule = null;
+      dialogueContext = null;
+      stripsMorph.target = 0;
+      moduleMorph.target = 0;
+      dialogueMorph.target = 0;
+      innerDotsScale.target = 0;
+      segmentDivide.target = 0;
+      rotorMorph.target = 0.25;
+      rotorAngle.target = rotorAngle.val + Math.PI * 2;
+      statusBarProgress.val = 0;
+      statusBarProgress.target = 1;
+      addRipple(0, 0, 1.35, T.accentAmber);
+      pushLog('WARM REBOOT // CYCLING LATTICE');
     } else if (next === 'SHUTDOWN') {
-      // Distinct Power-Down Collapse (different from lock screen):
-      // Strips deflate into tiles, inner dots retract, rotor counter-rotates & folds inward
-      // before lock tiles re-emerge
+      // Shutdown Animation (Reverses the 3-step startup queue cleanly):
+      // Segments merge into ring -> ring collapses into center -> tiles un-tessellate & pop out
+      activeModule = null;
+      dialogueContext = null;
       stripsMorph.target = 0;
       moduleMorph.target = 0;
       dialogueMorph.target = 0;
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
-      rotorAngle.target = rotorAngle.val - Math.PI * 0.66;
-      startupBarProgress.target = 0;
-      addRipple(0, 0, 1.15, T.lockTarget);
-      pushLog('SHUTDOWN // COLLAPSING ELEVATED TILES');
+      segmentDivide.target = 0;
+      statusBarProgress.val = 1;
+      statusBarProgress.target = 0;
+      addRipple(0, 0, 1.2, T.lockTarget);
+      pushLog('POWER SHUTDOWN // REVERSING QUEUE');
     }
 
     updateCameraTargets(false);
@@ -475,7 +557,7 @@
       title,
       onConfirm,
       onCancel: () => {
-        addRipple(0, BASE_R * 3.8, 0.85);
+        addRipple(0, BASE_R * 2, 0.85);
         enterState('HUB');
       }
     };
@@ -483,8 +565,6 @@
   }
 
   // --- ORIGINAL MECHANICAL ROTOR DETENT LOGIC ---
-  // Segment i unrotated midpoint = -PI/2 + i * (PI/3).
-  // Bottom detent is +PI/2. When rotor rotates by `angle`, segment i is at -PI/2 + i*(PI/3) + angle.
   function syncActiveSectorFromAngle(angle) {
     const step = Math.PI / 3;
     const rawIdx = Math.round((Math.PI - angle) / step);
@@ -521,7 +601,6 @@
     ctx.closePath();
   }
 
-  // Tile-contoured horizontal strip (exact 60-degree pointed ends matching lattice tiles)
   function traceContouredHexStrip(cx, cy, totalWidth, height) {
     const halfH = height * 0.5;
     const capW = halfH / SQRT3;
@@ -555,8 +634,12 @@
     return (dx - flatHalfW) / capW + dy / halfH <= 1.0;
   }
 
-  // --- DRAW: SOLID FILLED HEXAGONAL TILE SUBSTRATE ---
+  // --- DRAW: STEP 1 SPACED TILES -> STEP 2 UNIFIED HONEYCOMB FIELD ---
   function drawFilledTileSubstrate() {
+    const popProg = tilePopProgress.val;
+    if (popProg <= 0.005) return;
+
+    const tess = tileTessellation.val;
     const z = camera.zoom.val;
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
@@ -567,14 +650,22 @@
     const maxRow = Math.ceil(br.y / ROW_STEP) + 2;
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
-    // Leave a crisp 1.4px physical groove between every filled tile
-    const tileRadius = BASE_R - 0.9 / z;
+    const flushTileR = BASE_R - 0.65 / z;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
         const pos = axialToWorld(col, row);
+        const h = tileHash(col, row);
 
-        // Compute ripple wave elevation & tint
+        // Staggered tile pop-in threshold (Frame 1: individual tiles appear with gaps)
+        const threshold = h * 0.68;
+        const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
+        if (localPop <= 0.01) continue;
+
+        // Frame 1 spaced scale (0.76x with visible gap between tiles) -> Frame 2 flush scale (1.0x)
+        const spacedFactor = 0.76 + 0.24 * tess;
+        const tileR = flushTileR * spacedFactor;
+
         let wave = 0;
         let tint = null;
         for (let i = 0; i < ripples.length; i++) {
@@ -590,28 +681,28 @@
           }
         }
 
-        // Subtle pointer hover response on underlying floor tiles
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
-        const hoverTile = pDist < BASE_R * 0.88;
-        const scalePulse = 1 + wave * 0.032;
+        const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
+        const scalePulse = (0.7 + 0.3 * localPop) * (1 + wave * 0.03);
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
-        if (scalePulse !== 1) ctx.scale(scalePulse, scalePulse);
+        ctx.scale(scalePulse, scalePulse);
+        ctx.globalAlpha = localPop;
 
-        traceFlatHex(0, 0, tileRadius);
+        traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
         ctx.fill();
 
         if (wave > 0.03) {
           ctx.save();
-          ctx.globalAlpha = wave * 0.45;
+          ctx.globalAlpha = localPop * wave * 0.45;
           ctx.fillStyle = tint ? tint : T.accentTealSoft;
           ctx.fill();
           ctx.restore();
         }
 
-        ctx.lineWidth = 0.85 / z;
+        ctx.lineWidth = (1.15 - 0.3 * tess) / z;
         ctx.strokeStyle = T.tileSeam;
         ctx.stroke();
         ctx.restore();
@@ -619,7 +710,30 @@
     }
   }
 
-  // --- DRAW: LOCK SCREEN TILES (Tap OR Drag Grey Tile to Start) ---
+  // --- DRAW: STEP 3 SINGLE GREY CELL IN THE MIDDLE (Frame 3 — Tap to Start) ---
+  function drawColdStartPowerCell() {
+    const vis = powerCellAlpha.val;
+    if (vis <= 0.01) return;
+
+    const z = camera.zoom.val;
+    const hoverScale = 1 + powerCellHover.val * 0.035;
+
+    ctx.save();
+    ctx.globalAlpha = vis;
+    ctx.scale(hoverScale, hoverScale);
+
+    traceFlatHex(0, 0, BASE_R - 1.1 / z);
+    ctx.fillStyle = T.keyFill;
+    ctx.fill();
+
+    ctx.lineWidth = 1.2 / z;
+    ctx.strokeStyle = T.tileSeam;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // --- DRAW: LOCK SCREEN TILES (Distinct from Startup Queue) ---
   function drawLockScreenTiles() {
     const vis = lockUIAlpha.val;
     if (vis <= 0.01) return;
@@ -628,22 +742,21 @@
     ctx.save();
     ctx.globalAlpha = vis;
 
-    // Top digital clock
     const now = new Date();
     const hrs = now.getHours() % 12 || 12;
     const mins = String(now.getMinutes()).padStart(2, '0');
     ctx.fillStyle = T.clockFill;
-    ctx.font = `300 ${BASE_R * 1.52}px "Segoe UI", -apple-system, sans-serif`;
+    ctx.font = `300 ${BASE_R * 1.48}px "Segoe UI", -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 2.65);
+    ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 2.55);
 
-    // Recessed floor slot at (0, +3) where the grey tile sits
+    // Recessed floor slot at (0, +3)
     traceFlatHex(keyHome.x, keyHome.y, BASE_R * 0.96);
     ctx.fillStyle = themeMode === 'LIGHT' ? '#E2E5E9' : '#0D0F12';
     ctx.fill();
 
-    // Target red-bordered tile at (0, 0)
+    // Red-outlined target cell at (0, 0)
     const dist = Math.hypot(keyTile.x.val, keyTile.y.val);
     const homeDist = Math.hypot(keyHome.x, keyHome.y);
     const prox = Math.max(0, Math.min(1, 1 - dist / homeDist));
@@ -662,7 +775,7 @@
     ctx.strokeStyle = T.lockTarget;
     ctx.stroke();
 
-    // Elevated solid grey trigger tile at (0, +3) — tap or drag to unlock
+    // Elevated grey key tile at (0, +3) — tap or drag into red socket to unlock
     const hovered = hoveredHit === 'LOCK_KEY';
     const sc = 1 + keyTile.lift.val * 0.09 + (hovered && !keyTile.dragging ? 0.025 : 0);
 
@@ -686,26 +799,29 @@
     ctx.restore();
   }
 
-  // --- DRAW: ELEVATED 3X BEVELED ROTOR + 6 INNER DOTS + < DIAL > CORE ---
+  // --- DRAW: EXPANDING HEXAGON -> RING -> 6-SEGMENT ROTOR SYSTEM ---
   function drawRotorSystem() {
     const rm = rotorMorph.val;
     if (rm <= 0.01) return;
 
     const z = camera.zoom.val;
+    const div = segmentDivide.val; // 0 = unified solid hex ring, 1 = divided into 6 segments
     const outerR = BASE_R * (1 + 2.0 * rm);
-    const bandW = outerR * 0.195;
-    const midR = outerR - bandW * 0.58;
+    // Starts solid at 1.0x (rm=0) and opens into the ring (0.195 * outerR) as it expands
+    const bandRatio = 1.0 - 0.805 * rm;
+    const bandW = outerR * bandRatio;
+    const midR = outerR - bandW * 0.56;
     const innerR = outerR - bandW;
-    const seamW = 2.4 / z;
+    const seamW = (2.6 * div) / z;
 
     const showLabels = appState === 'HUB' || appState === 'MODULE_VIEW' || appState === 'DIALOGUE';
 
     ctx.save();
-    ctx.globalAlpha = Math.min(1, rm * 1.3);
+    ctx.globalAlpha = Math.min(1, rm * 1.4);
 
     // 1. Subtle outer corner bracket ticks
-    if (rm > 0.85) {
-      const bracketAlpha = (rm - 0.85) / 0.15;
+    if (rm > 0.85 && div > 0.5) {
+      const bracketAlpha = ((rm - 0.85) / 0.15) * div;
       ctx.save();
       ctx.globalAlpha = bracketAlpha * 0.5;
       ctx.strokeStyle = T.textSecondary;
@@ -721,25 +837,22 @@
       ctx.restore();
     }
 
-    // 2. 6 Beveled Trapezoid Rotor Segments
+    // 2. Hexagonal Ring Dividing into 6 Beveled Trapezoid Segments
     ctx.save();
     ctx.rotate(rotorAngle.val);
 
     for (let i = 0; i < 6; i++) {
-      const dep = segmentDeploy[i].val;
-      if (dep <= 0.02) continue;
-
       const a0 = -Math.PI / 2 + (i * Math.PI) / 3 - Math.PI / 6;
       const a1 = a0 + Math.PI / 3;
       const midAng = (a0 + a1) * 0.5;
       const worldMidAng = midAng + rotorAngle.val;
 
-      const isDetentActive = showLabels && activeSectorIdx === i;
-      const isHovered = showLabels && hoveredHit === `ROTOR_SEG_${i}`;
+      const isDetentActive = showLabels && div > 0.85 && activeSectorIdx === i;
+      const isHovered = showLabels && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
 
-      const radialSlide = (1 - dep) * BASE_R * 0.45;
-      const ox = Math.cos(midAng) * radialSlide;
-      const oy = Math.sin(midAng) * radialSlide;
+      const divideGap = div * (BASE_R * 0.025);
+      const ox = Math.cos(midAng) * divideGap;
+      const oy = Math.sin(midAng) * divideGap;
 
       const p0Out = { x: ox + Math.cos(a0) * outerR, y: oy + Math.sin(a0) * outerR };
       const p1Out = { x: ox + Math.cos(a1) * outerR, y: oy + Math.sin(a1) * outerR };
@@ -747,9 +860,6 @@
       const p0Mid = { x: ox + Math.cos(a0) * midR, y: oy + Math.sin(a0) * midR };
       const p1In = { x: ox + Math.cos(a1) * innerR, y: oy + Math.sin(a1) * innerR };
       const p0In = { x: ox + Math.cos(a0) * innerR, y: oy + Math.sin(a0) * innerR };
-
-      ctx.save();
-      ctx.globalAlpha = dep;
 
       // Outer wider bevel band
       ctx.beginPath();
@@ -777,16 +887,19 @@
       ctx.fillStyle = isDetentActive ? T.bevelActiveInner : T.bevelInner;
       ctx.fill();
 
-      // Radial seam
-      ctx.beginPath();
-      ctx.moveTo(p0Out.x, p0Out.y);
-      ctx.lineTo(p0In.x, p0In.y);
-      ctx.lineWidth = seamW;
-      ctx.strokeStyle = T.bevelSeam;
-      ctx.stroke();
+      // Radial division seam (grows as ring divides into 6 segments)
+      if (div > 0.02) {
+        ctx.beginPath();
+        ctx.moveTo(p0Out.x, p0Out.y);
+        ctx.lineTo(p0In.x, p0In.y);
+        ctx.lineWidth = seamW;
+        ctx.strokeStyle = T.bevelSeam;
+        ctx.stroke();
+      }
 
       // High-contrast upright sector label centered inside outer apothem band
-      if (showLabels && dep > 0.7) {
+      if (showLabels && div > 0.65) {
+        const labelAlpha = (div - 0.65) / 0.35;
         const apothemOuter = outerR * (SQRT3 * 0.5);
         const apothemMid = midR * (SQRT3 * 0.5);
         const labelR = (apothemOuter + apothemMid) * 0.5;
@@ -794,6 +907,7 @@
         const ly = oy + Math.sin(midAng) * labelR;
 
         ctx.save();
+        ctx.globalAlpha = labelAlpha;
         ctx.translate(lx, ly);
 
         let normWorld = ((worldMidAng % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -810,13 +924,11 @@
         ctx.fillText(SECTORS[i].label, 0, 0);
         ctx.restore();
       }
-
-      ctx.restore();
     }
     ctx.restore();
 
     // 3. Bottom Teal Detent Pointer Triangle
-    if (showLabels && rm > 0.9) {
+    if (showLabels && rm > 0.9 && div > 0.8) {
       const triY = outerR * (SQRT3 * 0.5) + BASE_R * 0.05;
       const triW = BASE_R * 0.14;
       const triH = BASE_R * 0.09;
@@ -880,29 +992,42 @@
       ctx.restore();
     }
 
-    // 5. Distinct Startup & Shutdown Core Readout + Tile-Contoured Progress Bar
-    if (appState === 'STARTUP' || appState === 'SHUTDOWN') {
+    // 5. Startup, Reboot & Shutdown Core Readout + Contoured Hex Progress Bar
+    if ((appState === 'STARTUP' && rm > 0.55) || appState === 'REBOOT' || (appState === 'SHUTDOWN' && rm > 0.45)) {
       ctx.save();
-      ctx.globalAlpha = rm;
+      ctx.globalAlpha = Math.min(1, rm * 1.4);
       ctx.fillStyle = T.textPrimary;
-      ctx.font = `700 ${BASE_R * 0.165}px "Segoe UI", sans-serif`;
+      ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(appState === 'STARTUP' ? 'SYSTEM BOOT // LOADING' : 'STANDBY // LOCKING', 0, -BASE_R * 0.18);
 
-      // Slim contoured hex progress bar inside core
-      const barW = BASE_R * 2.1;
-      const barH = BASE_R * 0.22;
+      const statusText =
+        appState === 'STARTUP'
+          ? div < 0.25
+            ? 'EXPANDING RING'
+            : 'DIVIDING 6 SECTORS'
+          : appState === 'REBOOT'
+          ? 'CYCLING KERNEL // REBOOT'
+          : 'COLLAPSING LATTICE';
+      ctx.fillText(statusText, 0, -BASE_R * 0.18);
+
+      const barW = BASE_R * 2.05;
+      const barH = BASE_R * 0.21;
       const barY = BASE_R * 0.22;
       traceContouredHexStrip(0, barY, barW, barH);
       ctx.fillStyle = T.stripFill;
       ctx.fill();
 
-      const prog = Math.max(0.05, Math.min(1, startupBarProgress.val));
+      const prog = Math.max(0.05, Math.min(1, statusBarProgress.val));
       ctx.save();
       traceContouredHexStrip(0, barY, barW, barH);
       ctx.clip();
-      ctx.fillStyle = appState === 'STARTUP' ? T.accentTeal : T.lockTarget;
+      ctx.fillStyle =
+        appState === 'STARTUP'
+          ? T.accentTeal
+          : appState === 'REBOOT'
+          ? T.accentAmber
+          : T.lockTarget;
       ctx.fillRect(-barW * 0.5, barY - barH * 0.5, barW * prog, barH);
       ctx.restore();
 
@@ -912,7 +1037,7 @@
     ctx.restore();
   }
 
-  // --- HELPER: ELEVATED CONTOURED TILE ROW (Slim, High-Contrast Typography) ---
+  // --- HELPER: ELEVATED CONTOURED TILE ROW ---
   function drawElevatedTileRow(cx, cy, w, h, options = {}) {
     const {
       fill = T.stripFill,
@@ -945,7 +1070,6 @@
       ctx.stroke();
     }
 
-    // Left 60-degree hex-cap accent chevron derived from tile edge
     if (accentLeft) {
       const halfH = h * 0.5;
       const capW = halfH / SQRT3;
@@ -990,16 +1114,27 @@
     ctx.restore();
   }
 
-  // --- DRAW: OPERATOR LOGIN LAYER (Slim Elevated Tile Rows) ---
+  // --- RESPONSIVE STRIP LAYOUTS (PORTRAIT VERTICAL VS LANDSCAPE/LARGE TWO-COLUMN) ---
   function getLoginStripsWorld() {
+    if (isWideScreen()) {
+      const cx = BASE_R * 6.0;
+      const stripW = BASE_R * 5.2;
+      const stripH = HEX_H * 0.43;
+      const gapY = HEX_H * 0.62;
+      return [
+        { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: cx, y: -gapY, w: stripW, h: stripH, accent: true },
+        { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: cx, y: 0, w: stripW, h: stripH, accent: true },
+        { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: cx, y: gapY * 1.15, w: stripW * 0.72, h: stripH * 0.9, accent: false }
+      ];
+    }
     const stripW = BASE_R * 5.0;
-    const stripH = HEX_H * 0.42; // Slimmer, crisp architectural height
+    const stripH = HEX_H * 0.42;
     const startY = BASE_R * 3.15;
     const gapY = HEX_H * 0.56;
     return [
-      { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', y: startY, w: stripW, h: stripH, accent: true },
-      { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', y: startY + gapY, w: stripW, h: stripH, accent: true },
-      { id: 'LOGIN_CANCEL', label: 'CANCEL // STANDBY', tag: '', y: startY + gapY * 2.05, w: stripW * 0.62, h: stripH * 0.9, accent: false }
+      { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: 0, y: startY, w: stripW, h: stripH, accent: true },
+      { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: 0, y: startY + gapY, w: stripW, h: stripH, accent: true },
+      { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: 0, y: startY + gapY * 2.05, w: stripW * 0.72, h: stripH * 0.9, accent: false }
     ];
   }
 
@@ -1011,21 +1146,25 @@
     ctx.save();
     ctx.globalAlpha = sm;
 
+    const headerX = isWideScreen() ? BASE_R * 6.0 : 0;
+    const headerY1 = isWideScreen() ? -HEX_H * 1.38 : -BASE_R * 3.32;
+    const headerY2 = isWideScreen() ? -HEX_H * 1.04 : -BASE_R * 2.96;
+
     ctx.fillStyle = T.textSecondary;
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TERMINAL ACCESS // OPERATOR LOGIN', 0, -BASE_R * 3.32);
+    ctx.fillText('TERMINAL ACCESS // OPERATOR LOGIN', headerX, headerY1);
 
     ctx.fillStyle = T.textPrimary;
     ctx.font = `700 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
-    ctx.fillText('SELECT OPERATOR PROFILE', 0, -BASE_R * 2.96);
+    ctx.fillText('SELECT OPERATOR PROFILE', headerX, headerY2);
 
     getLoginStripsWorld().forEach(s => {
       const hovered = hoveredHit === s.id;
       const scaleX = 0.5 + 0.5 * sm;
       ctx.save();
-      ctx.translate(0, s.y);
+      ctx.translate(s.x, s.y);
       ctx.scale(scaleX, 1);
 
       if (s.accent) {
@@ -1050,11 +1189,26 @@
     ctx.restore();
   }
 
-  // --- DRAW: HUB SUB-MENU ROWS (Slim Elevated Tile Rows) ---
   function getHubMenuStripsWorld() {
     const sector = SECTORS[activeSectorIdx];
+    if (isWideScreen()) {
+      const cx = BASE_R * 6.05;
+      const stripW = BASE_R * 5.3;
+      const stripH = HEX_H * 0.43;
+      const gapY = HEX_H * 0.62;
+      return sector.items.map((item, idx) => ({
+        id: `HUB_ITEM_${idx}`,
+        index: idx,
+        item,
+        x: cx,
+        y: (idx - 1) * gapY,
+        w: stripW,
+        h: stripH
+      }));
+    }
+
     const stripW = BASE_R * 5.15;
-    const stripH = HEX_H * 0.41; // Slimmer menu bars
+    const stripH = HEX_H * 0.41;
     const startY = BASE_R * 3.12;
     const gapY = HEX_H * 0.54;
 
@@ -1062,6 +1216,7 @@
       id: `HUB_ITEM_${idx}`,
       index: idx,
       item,
+      x: 0,
       y: startY + idx * gapY,
       w: stripW,
       h: stripH
@@ -1076,11 +1231,20 @@
     ctx.save();
     ctx.globalAlpha = sm;
 
+    if (isWideScreen()) {
+      const sector = SECTORS[activeSectorIdx];
+      ctx.fillStyle = T.textSecondary;
+      ctx.font = `700 ${BASE_R * 0.15}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${sector.code} // ${sector.label} SUBSYSTEMS`, BASE_R * 6.05, -HEX_H * 1.15);
+    }
+
     getHubMenuStripsWorld().forEach(s => {
       const hovered = hoveredHit === s.id;
       const scaleX = 0.45 + 0.55 * sm;
       ctx.save();
-      ctx.translate(0, s.y);
+      ctx.translate(s.x, s.y);
       ctx.scale(scaleX, 1);
 
       drawElevatedTileRow(0, 0, s.w, s.h, {
@@ -1098,8 +1262,33 @@
     ctx.restore();
   }
 
-  // --- DRAW: COMPACT MUTED GREY CONFIRMATION DIALOGUE ---
   function getDialogueButtonsWorld() {
+    if (isWideScreen()) {
+      const cx = BASE_R * 5.95;
+      const btnW = BASE_R * 2.55;
+      const btnH = HEX_H * 0.46;
+      return [
+        {
+          id: 'DLG_CONFIRM',
+          x: cx - BASE_R * 1.35,
+          y: BASE_R * 0.2,
+          w: btnW,
+          h: btnH,
+          label: 'CONFIRM',
+          textColor: T.confirmText
+        },
+        {
+          id: 'DLG_CANCEL',
+          x: cx + BASE_R * 1.35,
+          y: BASE_R * 0.2,
+          w: btnW,
+          h: btnH,
+          label: 'CANCEL',
+          textColor: T.cancelText
+        }
+      ];
+    }
+
     const btnW = BASE_R * 2.3;
     const btnH = HEX_H * 0.46;
     const baseY = BASE_R * 3.85;
@@ -1133,11 +1322,14 @@
     ctx.save();
     ctx.globalAlpha = dm;
 
+    const titleX = isWideScreen() ? BASE_R * 5.95 : 0;
+    const titleY = isWideScreen() ? -BASE_R * 0.55 : BASE_R * 3.15;
+
     ctx.fillStyle = T.textPrimary;
-    ctx.font = `700 ${BASE_R * 0.165}px "Segoe UI", sans-serif`;
+    ctx.font = `700 ${BASE_R * 0.175}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(dialogueContext.title, 0, BASE_R * 3.15);
+    ctx.fillText(dialogueContext.title, titleX, titleY);
 
     getDialogueButtonsWorld().forEach(b => {
       const hovered = hoveredHit === b.id;
@@ -1161,12 +1353,10 @@
   // --- DRAW: CENTER-STAGE ENLARGED HEXAGONAL TILE WORKSPACE ---
   function getModuleHexWorld() {
     if (isWideScreen()) {
-      const hexR = BASE_R * 5.35;
-      const dist = (BASE_R * 3 + hexR) * (SQRT3 * 0.5) + BASE_R * 0.16;
-      const ang = Math.PI / 6;
+      const hexR = BASE_R * 5.25;
       return {
-        x: Math.cos(ang) * dist,
-        y: Math.sin(ang) * dist,
+        x: BASE_R * 7.65,
+        y: BASE_R * 0.95,
         r: hexR
       };
     }
@@ -1190,7 +1380,6 @@
     ctx.translate(hex.x, hex.y);
     ctx.scale(sc, sc);
 
-    // Elevated enlarged flat-top content tile
     ctx.shadowColor = T.tileShadow;
     ctx.shadowBlur = 18 / z;
     ctx.shadowOffsetY = 6 / z;
@@ -1205,7 +1394,6 @@
     ctx.stroke();
 
     // Dark grey interactive bottom edge on the content enclosure (tap to close & return to dial)
-    // Vertices for flat-top hex: v1 (+60 deg = bottom-right), v2 (+120 deg = bottom-left)
     const v1x = hex.r * Math.cos(Math.PI / 3);
     const v1y = hex.r * Math.sin(Math.PI / 3);
     const v2x = hex.r * Math.cos((2 * Math.PI) / 3);
@@ -1220,7 +1408,6 @@
     ctx.strokeStyle = bottomHovered ? T.accentTeal : T.bayBottomEdge;
     ctx.stroke();
 
-    // Header inside upper apex of content tile
     ctx.fillStyle = faultActive ? T.faultColor : T.accentTeal;
     ctx.font = `700 ${BASE_R * 0.165}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
@@ -1231,9 +1418,8 @@
     ctx.font = `700 ${BASE_R * 0.26}px "Segoe UI", sans-serif`;
     ctx.fillText(activeModule.title, 0, -hex.r * 0.46);
 
-    // Slim interactive contoured tile rows inside the content enclosure
     const rowW = hex.r * 1.44;
-    const rowH = HEX_H * 0.39; // Slimmer rows with clean spacing
+    const rowH = HEX_H * 0.39;
     const rowGap = HEX_H * 0.54;
 
     if (activeModule.module === 'CONTROL_DECK') {
@@ -1378,13 +1564,13 @@
   // --- DRAW: TOP SCREEN-SPACE HUD BAR ---
   function getTopPillsScreen() {
     const pillH = 26;
-    const y = 30;
+    const y = 28;
     const rightMargin = 16;
     const gap = 8;
 
-    const themeW = 114;
-    const lockW = 72;
-    const faultW = 72;
+    const themeW = 112;
+    const lockW = 68;
+    const faultW = 68;
 
     const themeX = width - rightMargin - themeW * 0.5;
     const lockX = themeX - themeW * 0.5 - gap - lockW * 0.5;
@@ -1413,7 +1599,7 @@
     ctx.font = '700 10px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(operatorProfile.id, 18, 30);
+    ctx.fillText(operatorProfile.id, 18, 28);
 
     getTopPillsScreen().forEach(p => {
       const hovered = hoveredHit === p.id;
@@ -1436,7 +1622,6 @@
 
   // --- HIT TESTING ---
   function hitTest(sx, sy) {
-    // 1. Top bar screen-space pills
     if (topBarMorph.val > 0.6) {
       for (const p of getTopPillsScreen()) {
         if (pointInContouredStrip(sx, sy, p.x, p.y, p.w, p.h)) {
@@ -1447,33 +1632,41 @@
 
     const w = screenToWorld(sx, sy);
 
-    // 2. Lock Screen grey tile (tap OR drag to start)
-    if (appState === 'LOCK_SCREEN') {
+    // Step 3 Queued Center Hex Button: Single grey cell in the middle (0, 0)
+    if (appState === 'QUEUE_READY' && powerCellAlpha.val > 0.6) {
+      if (pointInFlatHex(w.x, w.y, 0, 0, BASE_R * 1.15)) {
+        return { id: 'COLD_START_CELL' };
+      }
+      return null;
+    }
+
+    // Lock Screen grey key tile at (0, +3)
+    if (appState === 'LOCK_SCREEN' && lockUIAlpha.val > 0.6) {
       if (pointInFlatHex(w.x, w.y, keyTile.x.val, keyTile.y.val, BASE_R * 1.15)) {
         return { id: 'LOCK_KEY' };
       }
       return null;
     }
 
-    // 3. Operator Login rows
+    // Operator Login strips
     if (appState === 'OPERATOR_LOGIN' && stripsMorph.val > 0.6) {
       for (const s of getLoginStripsWorld()) {
-        if (pointInContouredStrip(w.x, w.y, 0, s.y, s.w, s.h)) {
+        if (pointInContouredStrip(w.x, w.y, s.x, s.y, s.w, s.h)) {
           return { id: s.id };
         }
       }
     }
 
-    // 4. Hub Sub-Menu rows
+    // Hub Sub-Menu strips
     if (appState === 'HUB' && stripsMorph.val > 0.6) {
       for (const s of getHubMenuStripsWorld()) {
-        if (pointInContouredStrip(w.x, w.y, 0, s.y, s.w, s.h)) {
+        if (pointInContouredStrip(w.x, w.y, s.x, s.y, s.w, s.h)) {
           return { id: s.id, index: s.index, item: s.item };
         }
       }
     }
 
-    // 5. Dialogue buttons
+    // Dialogue buttons
     if (appState === 'DIALOGUE' && dialogueMorph.val > 0.6) {
       for (const b of getDialogueButtonsWorld()) {
         if (pointInContouredStrip(w.x, w.y, b.x, b.y, b.w, b.h)) {
@@ -1482,13 +1675,12 @@
       }
     }
 
-    // 6. Module Workspace Controls + Dark Grey Bottom Edge Close Hit
+    // Module Workspace Controls + Dark Grey Bottom Edge Close Hit
     if (appState === 'MODULE_VIEW' && moduleMorph.val > 0.6 && activeModule) {
       const hex = getModuleHexWorld();
       const lx = w.x - hex.x;
       const ly = w.y - hex.y;
 
-      // Dark grey bottom edge tap target (along bottom horizontal facet of content hex)
       const bottomY = hex.r * (SQRT3 * 0.5);
       const bottomHalfW = hex.r * 0.58;
       if (Math.abs(lx) <= bottomHalfW && Math.abs(ly - bottomY) <= BASE_R * 0.42) {
@@ -1525,7 +1717,7 @@
       }
     }
 
-    // 7. Original Mechanical Rotor Ring & < DIAL > Controls
+    // Original Mechanical Rotor Ring & < DIAL > Controls
     if ((appState === 'HUB' || appState === 'MODULE_VIEW' || appState === 'DIALOGUE') && rotorMorph.val > 0.75) {
       const dist = Math.hypot(w.x, w.y);
       const outerR = BASE_R * 3;
@@ -1555,6 +1747,11 @@
     const hit = hitTest(e.clientX, e.clientY);
     const w = screenToWorld(e.clientX, e.clientY);
 
+    if (hit && hit.id === 'COLD_START_CELL') {
+      enterState('STARTUP');
+      return;
+    }
+
     if (hit && hit.id === 'LOCK_KEY') {
       keyTile.dragging = true;
       keyTile.dragMoved = false;
@@ -1571,7 +1768,7 @@
       return;
     }
 
-    if (!hit) {
+    if (!hit && tileTessellation.val > 0.85) {
       addRipple(w.x, w.y, 0.5);
     }
   });
@@ -1593,7 +1790,9 @@
         keyTile.x.target = 0;
         keyTile.y.target = 0;
         keyTile.lift.target = 0;
-        enterState('STARTUP');
+        addRipple(0, 0, 1.15, T.accentTeal);
+        pushLog('TERMINAL UNLOCKED // RESUMING');
+        enterState('HUB');
       }
       return;
     }
@@ -1616,6 +1815,7 @@
 
     const hit = hitTest(e.clientX, e.clientY);
     hoveredHit = hit ? hit.id : null;
+    powerCellHover.target = hoveredHit === 'COLD_START_CELL' ? 1 : 0;
     canvas.style.cursor = hit ? 'pointer' : 'default';
   });
 
@@ -1625,11 +1825,12 @@
     if (keyTile.dragging) {
       keyTile.dragging = false;
       keyTile.lift.target = 0;
-      // Either a direct tap on the grey cell OR dragging it into the red target starts bootup
       if (!keyTile.dragMoved || Math.hypot(w.x, w.y) < BASE_R * 1.1) {
         keyTile.x.target = 0;
         keyTile.y.target = 0;
-        enterState('STARTUP');
+        addRipple(0, 0, 1.15, T.accentTeal);
+        pushLog('TERMINAL UNLOCKED // RESUMING');
+        enterState('HUB');
       } else {
         keyTile.x.target = keyHome.x;
         keyTile.y.target = keyHome.y;
@@ -1640,7 +1841,6 @@
     if (isDraggingRotor) {
       isDraggingRotor = false;
       if (rotorDragDistance > 0.03) {
-        // Mechanical 60-degree detent snap with inertial throw
         const step = Math.PI / 3;
         const proj = rotorAngle.val + rotorAngularVel * 0.1;
         const snapped = Math.round(proj / step) * step;
@@ -1653,7 +1853,6 @@
           activeModule = SECTORS[activeSectorIdx].items[0];
         }
       } else {
-        // Clean tap on a rotor segment -> rotate smoothly to bottom detent
         const hit = hitTest(e.clientX, e.clientY);
         if (hit && hit.id.startsWith('ROTOR_SEG_')) {
           rotateSectorToDetent(hit.segIdx);
@@ -1683,9 +1882,7 @@
       return;
     }
     if (hit.id === 'TOP_LOCK') {
-      openConfirmDialogue('LOCK SYSTEM TERMINAL?', () => {
-        enterState('SHUTDOWN');
-      });
+      enterState('LOCK_SCREEN');
       return;
     }
 
@@ -1745,10 +1942,14 @@
         T = THEMES[themeMode];
         document.body.style.background = T.bg;
         pushLog(`PALETTE // ${themeMode}`);
-      } else if (item.action === 'TO_LOGIN') {
-        enterState('OPERATOR_LOGIN');
-      } else if (item.action === 'CONFIRM_LOCK') {
-        openConfirmDialogue('LOCK SYSTEM TERMINAL?', () => {
+      } else if (item.action === 'TO_LOCK') {
+        enterState('LOCK_SCREEN');
+      } else if (item.action === 'CONFIRM_REBOOT') {
+        openConfirmDialogue('WARM REBOOT SYSTEM?', () => {
+          enterState('REBOOT');
+        });
+      } else if (item.action === 'CONFIRM_SHUTDOWN') {
+        openConfirmDialogue('POWER DOWN SYSTEM?', () => {
           enterState('SHUTDOWN');
         });
       } else if (item.module) {
@@ -1759,7 +1960,6 @@
       return;
     }
 
-    // Tapping the dark grey bottom edge of the content hexagon closes and returns to the dial
     if (hit.id === 'MODULE_BOTTOM_EDGE') {
       addRipple(w.x, w.y, 0.85, T.accentTeal);
       enterState('HUB');
@@ -1799,6 +1999,7 @@
   canvas.addEventListener('pointerleave', () => {
     pointerScreen.active = false;
     hoveredHit = null;
+    powerCellHover.target = 0;
   });
 
   // --- MAIN LOOP ---
@@ -1809,31 +2010,60 @@
     lastTime = now;
     stateTimer += dt;
 
-    // Distinct Startup Choreography
-    if (appState === 'STARTUP') {
-      for (let i = 0; i < 6; i++) {
-        if (stateTimer > i * 0.075) segmentDeploy[i].target = 1;
+    // 1. Startup Queue Progression (Frame 1: Spaced tiles pop in -> Frame 2: Settle flush -> Frame 3: Center grey hex)
+    if (appState === 'QUEUE_TILES') {
+      if (stateTimer > 0.65) {
+        enterState('QUEUE_FIELD');
       }
-      if (stateTimer > 0.88) {
+    } else if (appState === 'QUEUE_FIELD') {
+      if (stateTimer > 0.52) {
+        enterState('QUEUE_READY');
+      }
+    }
+
+    // 2. Startup Animation (Expand Hexagon to Ring -> Divide into 6 Segments -> Auth Spin)
+    if (appState === 'STARTUP') {
+      if (stateTimer > 0.44) {
+        segmentDivide.target = 1;
+      }
+      if (stateTimer > 1.05) {
         enterState('AUTH_SPIN');
       }
     } else if (appState === 'AUTH_SPIN') {
-      if (stateTimer > 0.95) {
+      if (stateTimer > 0.9) {
         innerDotsAngle.val = 0;
         innerDotsAngle.target = 0;
         enterState('OPERATOR_LOGIN');
       }
-    } else if (appState === 'SHUTDOWN') {
-      // Distinct Shutdown Choreography: fold segments inward & counter-rotate before restoring lock tiles
-      for (let i = 5; i >= 0; i--) {
-        if (stateTimer > (5 - i) * 0.06) segmentDeploy[i].target = 0;
+    }
+
+    // 3. Independent Warm Reboot Animation
+    if (appState === 'REBOOT') {
+      if (stateTimer > 0.65 && rotorMorph.target < 1) {
+        rotorMorph.target = 1;
+        segmentDivide.target = 1;
+        addRipple(0, 0, 1.3, T.accentTeal);
       }
-      if (stateTimer > 0.42) {
+      if (stateTimer > 1.35) {
+        faultActive = false;
+        enterState('HUB');
+      }
+    }
+
+    // 4. Independent Full Shutdown Animation (Collapses ring -> un-tessellates & pops tiles out -> re-queues)
+    if (appState === 'SHUTDOWN') {
+      if (stateTimer > 0.32) {
         rotorMorph.target = 0;
       }
-      if (stateTimer > 0.96) {
+      if (stateTimer > 0.72) {
+        tileTessellation.target = 0;
+      }
+      if (stateTimer > 1.05) {
+        tilePopProgress.target = 0;
+      }
+      if (stateTimer > 1.75) {
         faultActive = false;
-        enterState('LOCK_SCREEN');
+        enterState('QUEUE_TILES');
       }
     }
 
@@ -1842,9 +2072,13 @@
     stepSpring(camera.x, dt);
     stepSpring(camera.y, dt);
     stepSpring(camera.zoom, dt);
+    stepSpring(tilePopProgress, dt);
+    stepSpring(tileTessellation, dt);
+    stepSpring(powerCellAlpha, dt);
+    stepSpring(powerCellHover, dt);
     stepSpring(lockUIAlpha, dt);
     stepSpring(rotorMorph, dt);
-    segmentDeploy.forEach(s => stepSpring(s, dt));
+    stepSpring(segmentDivide, dt);
     stepSpring(rotorAngle, dt);
     stepSpring(innerDotsAngle, dt);
     stepSpring(innerDotsScale, dt);
@@ -1852,7 +2086,7 @@
     stepSpring(moduleMorph, dt);
     stepSpring(dialogueMorph, dt);
     stepSpring(topBarMorph, dt);
-    stepSpring(startupBarProgress, dt);
+    stepSpring(statusBarProgress, dt);
     stepSpring(keyTile.x, dt);
     stepSpring(keyTile.y, dt);
     stepSpring(keyTile.lift, dt);
@@ -1871,6 +2105,7 @@
     ctx.translate(-camera.x.val, -camera.y.val);
 
     drawFilledTileSubstrate();
+    drawColdStartPowerCell();
     drawLockScreenTiles();
     drawRotorSystem();
     drawOperatorLoginLayer();
@@ -1886,7 +2121,7 @@
   }
 
   resize();
-  enterState('LOCK_SCREEN');
+  enterState('QUEUE_TILES');
   updateCameraTargets(true);
   requestAnimationFrame(tick);
 })();
