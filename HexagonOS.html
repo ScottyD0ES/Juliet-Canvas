@@ -54,7 +54,6 @@
       dotInactive: '#B0B5BD',
       dotActive: '#216B69',
       accentTeal: '#216B69',
-      accentTealSoft: 'rgba(33, 107, 105, 0.12)',
       accentAmber: '#D9822B',
       keyFill: '#AEB3BA',
       keyStroke: '#8F959E',
@@ -89,7 +88,6 @@
       dotInactive: '#3F4751',
       dotActive: '#4DB6AC',
       accentTeal: '#4DB6AC',
-      accentTealSoft: 'rgba(77, 182, 172, 0.16)',
       accentAmber: '#FFB74D',
       keyFill: '#4D5560',
       keyStroke: '#667180',
@@ -196,9 +194,6 @@
   ];
 
   // --- SYSTEM LIFECYCLE STATES ---
-  // 'QUEUE_TILES' -> 'QUEUE_FIELD' -> 'QUEUE_READY' -> 'STARTUP' -> 'AUTH_SPIN' -> 'OPERATOR_LOGIN'
-  // -> 'HUB' <-> 'MATRIX_VIEW' <-> 'MODULE_VIEW' <-> 'DIALOGUE'
-  // Independent states: 'LOCK_SCREEN', 'REBOOT', 'SHUTDOWN'
   let appState = 'QUEUE_TILES';
   let stateTimer = 0;
   let operatorProfile = { id: 'OP-01 // LVL-04', name: 'SCOTT // ADMIN' };
@@ -300,19 +295,6 @@
   let rotorDragDistance = 0;
   let hoveredHit = null;
   let pointerScreen = { x: -9999, y: -9999, active: false };
-  const ripples = [];
-
-  function addRipple(wx, wy, strength = 1, tint = null) {
-    ripples.push({
-      x: wx,
-      y: wy,
-      r: 0,
-      maxR: BASE_R * 15,
-      speed: BASE_R * 16,
-      strength,
-      tint
-    });
-  }
 
   // --- VIEWPORT & RESPONSIVE CAMERA RIG (FULL-WIDTH PORTRAIT + TWO-COLUMN LANDSCAPE) ---
   let width = window.innerWidth;
@@ -324,7 +306,6 @@
   }
 
   function updateCameraTargets(immediate = false) {
-    // Full-width bold scale in portrait matching reference 187C5A95
     const portraitZoom = width / (BASE_R * 6.55);
     const wideZoom = Math.min(height / (BASE_R * 7.8), width / (BASE_R * 13.8));
     const baseZoom = isWideScreen() ? wideZoom : portraitZoom;
@@ -488,7 +469,6 @@
       activeSectorIdx = 3;
       statusBarProgress.val = 0;
       statusBarProgress.target = 1;
-      addRipple(0, 0, 1.45, T.accentTeal);
       pushLog('COLD STARTUP // RING EXPANSION');
     } else if (next === 'AUTH_SPIN') {
       innerDotsScale.target = 1;
@@ -524,7 +504,6 @@
       splitMorph.target = 0;
       matrixMorph.target = 1;
       topBarMorph.target = 1;
-      addRipple(0, 0, 1.15, T.accentTeal);
       pushLog('MATRIX // 6-SECTOR HONEYCOMB');
     } else if (next === 'MODULE_VIEW') {
       stripsMorph.target = 0;
@@ -558,7 +537,6 @@
       keyTile.x.target = keyHome.x;
       keyTile.y.target = keyHome.y;
       keyTile.lift.target = 0;
-      addRipple(0, 0, 0.9, '#D93829');
       pushLog('TERMINAL LOCKED // STANDBY');
     } else if (next === 'REBOOT') {
       activeModule = null;
@@ -574,7 +552,6 @@
       innerDotsAngle.target = rotorAngle.target;
       statusBarProgress.val = 0;
       statusBarProgress.target = 1;
-      addRipple(0, 0, 1.35, T.accentAmber);
       pushLog('WARM REBOOT // CYCLING LATTICE');
     } else if (next === 'SHUTDOWN') {
       activeModule = null;
@@ -588,7 +565,6 @@
       segmentDivide.target = 0;
       statusBarProgress.val = 1;
       statusBarProgress.target = 0;
-      addRipple(0, 0, 1.2, '#B23030');
       pushLog('POWER SHUTDOWN // REVERSING QUEUE');
     }
 
@@ -601,7 +577,6 @@
       subtitle,
       onConfirm,
       onCancel: () => {
-        addRipple(0, 0, 0.85, T.accentTeal);
         enterState('HUB');
       }
     };
@@ -623,7 +598,6 @@
     rotorAngle.target = finalAngle;
     innerDotsAngle.target = finalAngle;
     activeSectorIdx = targetIdx;
-    addRipple(0, 0, 0.85, T.accentTeal);
     pushLog(`DETENT // ${SECTORS[targetIdx].label}`);
   }
 
@@ -645,7 +619,6 @@
     ctx.closePath();
   }
 
-  // Original slanted trapezoidal bar matching screenshots 187C5A95, 18F23403, 0D8E8E70, 2FE41F7D
   function traceTrapezoidStrip(cx, cy, w, h, slant = 12) {
     const hw = w * 0.5;
     const hh = h * 0.5;
@@ -712,24 +685,9 @@
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
 
-        let wave = 0;
-        let tint = null;
-        for (let i = 0; i < ripples.length; i++) {
-          const rp = ripples[i];
-          const d = Math.hypot(pos.x - rp.x, pos.y - rp.y);
-          const band = Math.abs(d - rp.r);
-          if (band < BASE_R * 1.55) {
-            const e = (1 - band / (BASE_R * 1.55)) * (1 - rp.r / rp.maxR) * rp.strength;
-            if (e > wave) {
-              wave = e;
-              tint = rp.tint;
-            }
-          }
-        }
-
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.7 + 0.3 * localPop) * (1 + wave * 0.03);
+        const scalePulse = 0.7 + 0.3 * localPop;
         const overflowEntry = overflowCoords.find(o => o.col === col && o.row === row);
 
         ctx.save();
@@ -744,14 +702,6 @@
           ? T.tileHoverFill
           : T.tileFill;
         ctx.fill();
-
-        if (wave > 0.03) {
-          ctx.save();
-          ctx.globalAlpha = localPop * wave * 0.45;
-          ctx.fillStyle = tint ? tint : T.accentTealSoft;
-          ctx.fill();
-          ctx.restore();
-        }
 
         ctx.lineWidth = (overflowEntry ? 1.5 : 1.15 - 0.3 * tess) / z;
         ctx.strokeStyle = overflowEntry ? T.accentTeal : T.tileSeam;
@@ -883,16 +833,13 @@
     const splM = splitMorph.val;
     const matM = matrixMorph.val;
 
-    // Fade central rotor smoothly when Matrix View blooms into 6 separate hexagons
     const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85);
     if (centralAlpha <= 0.01) return;
 
-    // Outer radius expands from 1.0x -> 3.0x (rotor) -> 3.25x (primary module hex)
     const targetModR = getModuleHexRadius();
     const baseOuterR = BASE_R * (1 + 2.0 * rm);
     const outerR = baseOuterR + (targetModR - baseOuterR) * Math.max(modM, splM * 0.45);
 
-    // Band thickness narrows cleanly when acting as the primary content container
     const baseBandRatio = 1.0 - 0.805 * rm;
     const bandRatio = baseBandRatio * (1 - modM * 0.42) * (1 - splM * 0.25);
     const bandW = outerR * bandRatio;
@@ -900,15 +847,13 @@
     const innerR = outerR - bandW;
     const seamW = (2.6 * div) / z;
 
-    // Vertical split offset for Split-Hex Safety Interlock (Reference 2FE41F7D)
     const splitOffset = splM * (BASE_R * 1.38);
-
     const showLabels = appState === 'HUB' && modM < 0.25 && splM < 0.25 && matM < 0.25;
 
     ctx.save();
     ctx.globalAlpha = centralAlpha;
 
-    // 1. Frosted Inner Content Bay (for Primary Module Hex or Split-Hex Chamber)
+    // 1. Frosted Inner Content Bay
     if (modM > 0.05) {
       ctx.save();
       ctx.globalAlpha = centralAlpha * modM;
@@ -946,8 +891,7 @@
       ctx.restore();
     }
 
-    // 3. 6 Beveled Trapezoid Segments (rotate together; split vertically in DIALOGUE)
-    // When splitting for dialogue, align segments cleanly so top 3 = upper cap and bottom 3 = lower cap
+    // 3. 6 Beveled Trapezoid Segments
     const effectiveAngle = rotorAngle.val * (1 - splM);
 
     ctx.save();
@@ -962,7 +906,6 @@
       const isDetentActive = showLabels && div > 0.85 && activeSectorIdx === i;
       const isHovered = (showLabels || modM > 0.8) && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
 
-      // Top 3 segments (indices 5, 0, 1) shift UP; Bottom 3 segments (indices 2, 3, 4) shift DOWN
       const isTopHalf = i === 5 || i === 0 || i === 1;
       const capShiftY = splM > 0.01 ? (isTopHalf ? -splitOffset : splitOffset) : 0;
 
@@ -977,7 +920,6 @@
       const p1In = { x: ox + Math.cos(a1) * innerR, y: oy + Math.sin(a1) * innerR };
       const p0In = { x: ox + Math.cos(a0) * innerR, y: oy + Math.sin(a0) * innerR };
 
-      // Outer bevel band
       ctx.beginPath();
       ctx.moveTo(p0Out.x, p0Out.y);
       ctx.lineTo(p1Out.x, p1Out.y);
@@ -993,7 +935,6 @@
         : T.bevelOuter;
       ctx.fill();
 
-      // Inner chamfer band
       ctx.beginPath();
       ctx.moveTo(p0Mid.x, p0Mid.y);
       ctx.lineTo(p1Mid.x, p1Mid.y);
@@ -1003,7 +944,6 @@
       ctx.fillStyle = isDetentActive ? T.bevelActiveInner : T.bevelInner;
       ctx.fill();
 
-      // Crisp seam line
       if (div > 0.02) {
         ctx.beginPath();
         ctx.moveTo(p0Out.x, p0Out.y);
@@ -1013,7 +953,6 @@
         ctx.stroke();
       }
 
-      // Upright sector labels in Hub dial mode
       if (showLabels && div > 0.65) {
         const labelAlpha = ((div - 0.65) / 0.35) * (1 - modM * 4) * (1 - splM * 4);
         if (labelAlpha > 0.02) {
@@ -1059,7 +998,7 @@
       ctx.fill();
     }
 
-    // 5. 6 Inner Dots (Fixed 1:1 Rotation with Dial!) + < DIAL > Core
+    // 5. 6 Inner Dots (1:1 Rotation with Dial) + < DIAL > Core
     const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM);
     if (dm > 0.02) {
       const dotRingR = BASE_R * 1.18;
@@ -1069,7 +1008,6 @@
       ctx.globalAlpha = dm;
 
       for (let i = 0; i < 6; i++) {
-        // Direct innerDotsAngle.val so dots rotate 1:1 with finger drag
         const ang = -Math.PI / 2 + (i * Math.PI) / 3 + innerDotsAngle.val;
         const dx = Math.cos(ang) * dotRingR;
         const dy = Math.sin(ang) * dotRingR;
@@ -1156,7 +1094,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: MATRIX / HONEYCOMB VIEW (Reference 18F23403) ---
+  // --- DRAW: MATRIX / HONEYCOMB VIEW ---
   function getMatrixHexNodes() {
     const clusterR = BASE_R * 1.45;
     const ringDist = clusterR * SQRT3 + BASE_R * 0.14;
@@ -1203,7 +1141,6 @@
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Interior fill
     traceFlatHex(0, 0, innerR + 1);
     ctx.fillStyle = isActive
       ? themeMode === 'LIGHT'
@@ -1212,7 +1149,6 @@
       : T.bg;
     ctx.fill();
 
-    // 6 beveled perimeter segments
     for (let i = 0; i < 6; i++) {
       const a0 = -Math.PI / 2 + (i * Math.PI) / 3 - Math.PI / 6;
       const a1 = a0 + Math.PI / 3;
@@ -1286,14 +1222,12 @@
     ctx.save();
     ctx.globalAlpha = mm;
 
-    // Central hollow beveled hex core (tappable to collapse back to dial)
     const coreScale = 0.6 + 0.4 * mm;
     ctx.save();
     ctx.scale(coreScale, coreScale);
     drawBeveledHexNode(0, 0, coreR, false, hoveredHit === 'MATRIX_CORE', '', false);
     ctx.restore();
 
-    // 6 surrounding satellite hexagons
     nodes.forEach(n => {
       const isActive = activeSectorIdx === n.index;
       const isHovered = hoveredHit === n.id;
@@ -1308,7 +1242,6 @@
       ctx.restore();
     });
 
-    // COLLAPSE TO DIAL trapezoid bar
     const bar = getMatrixCollapseBar();
     const barHovered = hoveredHit === bar.id;
     traceTrapezoidStrip(bar.x, bar.y, bar.w, bar.h, 12);
@@ -1321,7 +1254,6 @@
     ctx.textBaseline = 'middle';
     ctx.fillText('COLLAPSE TO DIAL', bar.x, bar.y);
 
-    // In Landscape / Large screens, show active sector's 3 subsystem rows right beside the matrix
     if (isWideScreen()) {
       const sector = SECTORS[activeSectorIdx];
       const rx = BASE_R * 6.45;
@@ -1345,7 +1277,7 @@
     ctx.restore();
   }
 
-  // --- HELPER: ORIGINAL SLANTED TRAPEZOIDAL MENU ROW (Reference 187C5A95) ---
+  // --- HELPER: SLANTED TRAPEZOIDAL MENU ROW ---
   function drawTrapezoidMenuRow(cx, cy, w, h, options = {}) {
     const {
       fill = T.stripFill,
@@ -1543,7 +1475,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: SPLIT-HEX SAFETY INTERLOCK DIALOGUE (Reference 2FE41F7D) ---
+  // --- DRAW: SPLIT-HEX SAFETY INTERLOCK DIALOGUE ---
   function getSplitDialogueButtons() {
     const btnW = BASE_R * 2.05;
     const btnH = BASE_R * 0.52;
@@ -1591,7 +1523,6 @@
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.fillText(dialogueContext.subtitle, 0, -BASE_R * 0.32);
 
-    // 6-segment horizontal progress indicator bar
     const segCount = 6;
     const totalW = BASE_R * 4.35;
     const gap = 6;
@@ -1610,7 +1541,6 @@
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.fillText('ARE YOU SURE YOU WANT TO PROCEED?', 0, BASE_R * 0.38);
 
-    // ABORT & EXECUTE slanted trapezoid buttons
     getSplitDialogueButtons().forEach(b => {
       traceTrapezoidStrip(b.x, b.y, b.w, b.h, 11);
       ctx.fillStyle = b.fill;
@@ -1624,7 +1554,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: PRIMARY HEXAGON CONTENT STAGE + RETURN DIAL BAR (Reference 0D8E8E70) ---
+  // --- DRAW: PRIMARY HEXAGON CONTENT STAGE + RETURN DIAL BAR ---
   function getReturnDialBarWorld() {
     const outerR = getModuleHexRadius();
     const y = outerR * (SQRT3 * 0.5) + BASE_R * 0.58;
@@ -1647,7 +1577,6 @@
     ctx.save();
     ctx.globalAlpha = mm;
 
-    // Top instruction banner above the primary hexagon (Reference 0D8E8E70)
     const topY = -outerR * (SQRT3 * 0.5) - BASE_R * 0.78;
     ctx.fillStyle = T.textSecondary;
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
@@ -1659,9 +1588,7 @@
     ctx.font = `700 ${BASE_R * 0.155}px "Segoe UI", sans-serif`;
     ctx.fillText(`${SECTORS[activeSectorIdx].code} // ${activeModule.title}`, 0, topY + BASE_R * 0.34);
 
-    // --- MODULE CONTENT RENDERED DIRECTLY INSIDE THE PRIMARY HEXAGON ---
     if (activeModule.module === 'CHRONOGRAPH') {
-      // Interactive Calendar & Chronograph Matrix (styled directly from Reference 0D8E8E70)
       const monthName = MONTHS[monthOffset];
       ctx.fillStyle = hoveredHit === 'CAL_PREV' ? T.accentTeal : T.textSecondary;
       ctx.font = `700 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
@@ -1684,7 +1611,7 @@
       });
 
       const cellSize = BASE_R * 0.56;
-      const startDayCol = 2; // Starts Tuesday like Dec 2026
+      const startDayCol = 2;
       const directives = [4, 5, 12, 25, 28];
 
       for (let day = 1; day <= 31; day++) {
@@ -1737,7 +1664,6 @@
         });
       });
     } else if (activeModule.module === 'EVENT_LOG') {
-      // Primary 6 entries inside main hex + overflow spills into 4 adjacent background hex cells!
       const startY = -BASE_R * 1.32;
       const gapY = BASE_R * 0.48;
       ctx.font = `700 ${BASE_R * 0.15}px monospace`;
@@ -1825,7 +1751,6 @@
       });
     }
 
-    // RETURN DIAL trapezoid bar below the primary hexagon (Reference 0D8E8E70)
     const ret = getReturnDialBarWorld();
     const retHov = hoveredHit === ret.id;
     traceTrapezoidStrip(ret.x, ret.y, ret.w, ret.h, 12);
@@ -1841,7 +1766,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: TOP SCREEN-SPACE HUD BAR (Original Slanted Trapezoid Pills) ---
+  // --- DRAW: TOP SCREEN-SPACE HUD BAR ---
   function getTopPillsScreen() {
     const pillH = 26;
     const y = 26;
@@ -1912,7 +1837,6 @@
 
     const w = screenToWorld(sx, sy);
 
-    // Step 3 Queued Center Hex Button
     if (appState === 'QUEUE_READY' && powerCellAlpha.val > 0.6) {
       if (pointInFlatHex(w.x, w.y, 0, 0, BASE_R * 1.15)) {
         return { id: 'COLD_START_CELL' };
@@ -1920,7 +1844,6 @@
       return null;
     }
 
-    // Lock Screen grey key tile
     if (appState === 'LOCK_SCREEN' && lockUIAlpha.val > 0.6) {
       if (pointInFlatHex(w.x, w.y, keyTile.x.val, keyTile.y.val, BASE_R * 1.15)) {
         return { id: 'LOCK_KEY' };
@@ -1928,7 +1851,6 @@
       return null;
     }
 
-    // Operator Login strips
     if (appState === 'OPERATOR_LOGIN' && stripsMorph.val > 0.6) {
       for (const s of getLoginStripsWorld()) {
         if (pointInTrapezoid(w.x, w.y, s.x, s.y, s.w, s.h, 12)) {
@@ -1937,7 +1859,6 @@
       }
     }
 
-    // Hub Sub-Menu strips
     if (appState === 'HUB' && stripsMorph.val > 0.6) {
       for (const s of getHubMenuStripsWorld()) {
         if (pointInTrapezoid(w.x, w.y, s.x, s.y, s.w, s.h, 12)) {
@@ -1946,7 +1867,6 @@
       }
     }
 
-    // Matrix / Honeycomb View nodes & Collapse bar
     if (appState === 'MATRIX_VIEW' && matrixMorph.val > 0.6) {
       const bar = getMatrixCollapseBar();
       if (pointInTrapezoid(w.x, w.y, bar.x, bar.y, bar.w, bar.h, 12)) {
@@ -1972,7 +1892,6 @@
       }
     }
 
-    // Split-Hex Dialogue buttons
     if (appState === 'DIALOGUE' && splitMorph.val > 0.6) {
       for (const b of getSplitDialogueButtons()) {
         if (pointInTrapezoid(w.x, w.y, b.x, b.y, b.w, b.h, 11)) {
@@ -1981,7 +1900,6 @@
       }
     }
 
-    // Primary Hexagon Module Controls + RETURN DIAL bar
     if (appState === 'MODULE_VIEW' && moduleMorph.val > 0.6 && activeModule) {
       const ret = getReturnDialBarWorld();
       if (pointInTrapezoid(w.x, w.y, ret.x, ret.y, ret.w, ret.h, 12)) {
@@ -2027,7 +1945,6 @@
       }
     }
 
-    // Mechanical Rotor Ring (Active in HUB and also rotatable as outer stepper in MODULE_VIEW!)
     if ((appState === 'HUB' || appState === 'MODULE_VIEW') && rotorMorph.val > 0.75) {
       const dist = Math.hypot(w.x, w.y);
       const outerR = appState === 'MODULE_VIEW' ? getModuleHexRadius() : BASE_R * 3;
@@ -2065,7 +1982,6 @@
     if (hit && hit.id === 'LOCK_KEY') {
       keyTile.dragging = true;
       keyTile.lift.target = 1;
-      addRipple(keyTile.x.val, keyTile.y.val, 0.75);
       return;
     }
 
@@ -2075,10 +1991,6 @@
       lastRotorPointerAng = Math.atan2(w.y, w.x);
       rotorAngularVel = 0;
       return;
-    }
-
-    if (!hit && tileTessellation.val > 0.85) {
-      addRipple(w.x, w.y, 0.5);
     }
   });
 
@@ -2092,13 +2004,11 @@
       keyTile.x.target = w.x;
       keyTile.y.target = w.y;
 
-      // Only unlocks when physically dragged into the center target socket
       if (Math.hypot(w.x, w.y) < BASE_R * 0.72) {
         keyTile.dragging = false;
         keyTile.x.target = 0;
         keyTile.y.target = 0;
         keyTile.lift.target = 0;
-        addRipple(0, 0, 1.15, T.accentTeal);
         pushLog('TERMINAL UNLOCKED // RESUMING');
         enterState('HUB');
       }
@@ -2133,11 +2043,9 @@
     if (keyTile.dragging) {
       keyTile.dragging = false;
       keyTile.lift.target = 0;
-      // Only unlock if dropped inside target socket; otherwise snap back to home slot
       if (Math.hypot(w.x, w.y) < BASE_R * 0.85) {
         keyTile.x.target = 0;
         keyTile.y.target = 0;
-        addRipple(0, 0, 1.15, T.accentTeal);
         pushLog('TERMINAL UNLOCKED // RESUMING');
         enterState('HUB');
       } else {
@@ -2157,7 +2065,6 @@
         rotorAngle.target = snapped;
         innerDotsAngle.target = snapped;
         syncActiveSectorFromAngle(snapped);
-        addRipple(0, 0, 0.75, T.accentTeal);
         pushLog(`DETENT // ${SECTORS[activeSectorIdx].label}`);
 
         if (appState === 'MODULE_VIEW' && activeModule && activeModule.module === 'CHRONOGRAPH' && prevIdx !== activeSectorIdx) {
@@ -2183,13 +2090,11 @@
       themeMode = themeMode === 'LIGHT' ? 'DARK' : 'LIGHT';
       T = THEMES[themeMode];
       document.body.style.background = T.bg;
-      addRipple(w.x, w.y, 0.9, T.accentTeal);
       pushLog(`PALETTE // ${themeMode}`);
       return;
     }
     if (hit.id === 'TOP_FAULT') {
       faultActive = !faultActive;
-      addRipple(0, 0, 1.3, faultActive ? T.faultColor : T.accentTeal);
       pushLog(faultActive ? 'ALERT // FAULT ACTIVE' : 'ALERT // FAULT CLEARED');
       return;
     }
@@ -2209,14 +2114,12 @@
 
     if (hit.id === 'LOGIN_ADMIN') {
       operatorProfile = { id: 'OP-01 // LVL-04', name: 'SCOTT // ADMIN' };
-      addRipple(0, 0, 1.1, T.accentTeal);
       pushLog('PROFILE // SCOTT (ADMIN)');
       enterState('HUB');
       return;
     }
     if (hit.id === 'LOGIN_GUEST') {
       operatorProfile = { id: 'OP-02 // LVL-01', name: 'GUEST // FIELD' };
-      addRipple(0, 0, 1.0, T.accentTeal);
       pushLog('PROFILE // GUEST (FIELD)');
       enterState('HUB');
       return;
@@ -2226,7 +2129,6 @@
       return;
     }
 
-    // Center DIAL opens the 6-Hexagon Honeycomb / Matrix View
     if (hit.id === 'DIAL_PREV') {
       stepDetent(-1);
       return;
@@ -2240,9 +2142,7 @@
       return;
     }
 
-    // Matrix View Interactions
     if (hit.id === 'MATRIX_COLLAPSE' || hit.id === 'MATRIX_CORE') {
-      addRipple(0, 0, 0.9, T.accentTeal);
       enterState('HUB');
       return;
     }
@@ -2282,10 +2182,8 @@
       return;
     }
 
-    // Hub Sub-Menu Strips
     if (hit.id.startsWith('HUB_ITEM_')) {
       const item = hit.item;
-      addRipple(w.x, w.y, 1.0, T.accentTeal);
       if (item.action === 'TOGGLE_THEME') {
         themeMode = themeMode === 'LIGHT' ? 'DARK' : 'LIGHT';
         T = THEMES[themeMode];
@@ -2309,9 +2207,7 @@
       return;
     }
 
-    // Primary Hexagon Module Controls
     if (hit.id === 'MODULE_RETURN_DIAL') {
-      addRipple(w.x, w.y, 0.85, T.accentTeal);
       enterState('HUB');
       return;
     }
@@ -2325,13 +2221,11 @@
     }
     if (hit.id.startsWith('CAL_DAY_')) {
       selectedDay = hit.day;
-      addRipple(w.x, w.y, 0.65, T.accentTeal);
       return;
     }
     if (hit.id.startsWith('DECK_TOGGLE_')) {
       const tg = deckToggles[hit.index];
       tg.state = !tg.state;
-      addRipple(w.x, w.y, 0.85, T.accentTeal);
       pushLog(`${tg.label} -> ${tg.state ? 'ONLINE' : 'OFFLINE'}`);
       return;
     }
@@ -2340,7 +2234,6 @@
       let next = '';
       for (let i = 0; i < 8; i++) next += chars[Math.floor(Math.random() * chars.length)];
       vaultSeed = `${next.slice(0, 4)}-${next.slice(4)}`;
-      addRipple(w.x, w.y, 1.0, T.accentTeal);
       pushLog(`RGC36 KEY // ${vaultSeed}`);
       return;
     }
@@ -2364,14 +2257,12 @@
     lastTime = now;
     stateTimer += dt;
 
-    // 1. 3-Step Startup Queue Progression
     if (appState === 'QUEUE_TILES') {
       if (stateTimer > 0.65) enterState('QUEUE_FIELD');
     } else if (appState === 'QUEUE_FIELD') {
       if (stateTimer > 0.52) enterState('QUEUE_READY');
     }
 
-    // 2. Startup Animation
     if (appState === 'STARTUP') {
       if (stateTimer > 0.44) segmentDivide.target = 1;
       if (stateTimer > 1.05) enterState('AUTH_SPIN');
@@ -2383,12 +2274,10 @@
       }
     }
 
-    // 3. Independent Warm Reboot Animation
     if (appState === 'REBOOT') {
       if (stateTimer > 0.65 && rotorMorph.target < 1) {
         rotorMorph.target = 1;
         segmentDivide.target = 1;
-        addRipple(0, 0, 1.3, T.accentTeal);
       }
       if (stateTimer > 1.35) {
         faultActive = false;
@@ -2396,7 +2285,6 @@
       }
     }
 
-    // 4. Independent Full Shutdown Animation
     if (appState === 'SHUTDOWN') {
       if (stateTimer > 0.32) rotorMorph.target = 0;
       if (stateTimer > 0.72) tileTessellation.target = 0;
@@ -2431,11 +2319,6 @@
     stepSpring(keyTile.x, dt);
     stepSpring(keyTile.y, dt);
     stepSpring(keyTile.lift, dt);
-
-    for (let i = ripples.length - 1; i >= 0; i--) {
-      ripples[i].r += ripples[i].speed * dt;
-      if (ripples[i].r >= ripples[i].maxR) ripples.splice(i, 1);
-    }
 
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, width, height);
