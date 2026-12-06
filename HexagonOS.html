@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Hexagon OS // Tile-Substrate Lattice & Camera Rig</title>
+<title>Hexagon OS // Hex-Cell Substrate & Camera Rig</title>
 <style>
   * {
     box-sizing: border-box;
@@ -35,7 +35,7 @@
   const canvas = document.getElementById('osCanvas');
   const ctx = canvas.getContext('2d');
 
-  // --- CRISP WHITE & SLATE PALETTES (ORIGINAL SCRIPT CONTRAST) ---
+  // --- CRISP WHITE & SLATE PALETTES ---
   const THEMES = {
     LIGHT: {
       bg: '#FFFFFF',
@@ -57,12 +57,12 @@
       accentAmber: '#D9822B',
       keyFill: '#AEB3BA',
       keyStroke: '#8F959E',
-      stripFill: '#B6BAC1',
-      stripHover: '#A6ABB3',
-      stripAccentBar: '#6C7179',
-      stripSecondary: '#D8DCE2',
-      topPillFill: '#E6E9EE',
-      topPillHover: '#D8DCE3',
+      hexBtnFill: '#B6BAC1',
+      hexBtnHover: '#A4A9B1',
+      hexBtnActiveFill: '#7A7F87',
+      hexBtnAccent: '#6C7179',
+      hexBtnMutedFill: '#E6E9EE',
+      hexBtnMutedHover: '#D8DCE3',
       bayFill: '#F1F4F6',
       bayStroke: '#B4B8BF',
       faultColor: '#C62828',
@@ -91,12 +91,12 @@
       accentAmber: '#FFB74D',
       keyFill: '#4D5560',
       keyStroke: '#667180',
-      stripFill: '#242A32',
-      stripHover: '#2E3640',
-      stripAccentBar: '#4DB6AC',
-      stripSecondary: '#1B2026',
-      topPillFill: '#1D2229',
-      topPillHover: '#272E37',
+      hexBtnFill: '#242A32',
+      hexBtnHover: '#2E3640',
+      hexBtnActiveFill: '#3B4450',
+      hexBtnAccent: '#4DB6AC',
+      hexBtnMutedFill: '#1D2229',
+      hexBtnMutedHover: '#272E37',
       bayFill: '#161B21',
       bayStroke: '#3A424D',
       faultColor: '#EF5350',
@@ -296,7 +296,7 @@
   let hoveredHit = null;
   let pointerScreen = { x: -9999, y: -9999, active: false };
 
-  // --- VIEWPORT & RESPONSIVE CAMERA RIG (FULL-WIDTH PORTRAIT + TWO-COLUMN LANDSCAPE) ---
+  // --- VIEWPORT & RESPONSIVE CAMERA RIG ---
   let width = window.innerWidth;
   let height = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -606,7 +606,7 @@
     rotateSectorToDetent(nextIdx);
   }
 
-  // --- GEOMETRY PRIMITIVES ---
+  // --- HEX-CELL GEOMETRY PRIMITIVES (DERIVED FROM BACKGROUND LATTICE CELLS) ---
   function traceFlatHex(cx, cy, r) {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -619,14 +619,23 @@
     ctx.closePath();
   }
 
-  function traceTrapezoidStrip(cx, cy, w, h, slant = 12) {
-    const hw = w * 0.5;
+  // Joined horizontal honeycomb cell-rack derived from adjacent flat-top hex cells
+  // Left & right caps are true 60° hex tips; middle spans joined flat hex faces
+  function traceHexCellRack(cx, cy, totalW, h, capR = null) {
+    const r = capR || h / SQRT3;
+    const capTipX = r;
+    const capFaceX = r * 0.5;
     const hh = h * 0.5;
+    const halfSpan = Math.max(capTipX, totalW * 0.5);
+    const innerShoulderX = Math.max(capFaceX, halfSpan - (capTipX - capFaceX));
+
     ctx.beginPath();
-    ctx.moveTo(cx - hw + slant, cy - hh);
-    ctx.lineTo(cx + hw + slant, cy - hh);
-    ctx.lineTo(cx + hw - slant, cy + hh);
-    ctx.lineTo(cx - hw - slant, cy + hh);
+    ctx.moveTo(cx - innerShoulderX, cy - hh);
+    ctx.lineTo(cx + innerShoulderX, cy - hh);
+    ctx.lineTo(cx + halfSpan, cy);
+    ctx.lineTo(cx + innerShoulderX, cy + hh);
+    ctx.lineTo(cx - innerShoulderX, cy + hh);
+    ctx.lineTo(cx - halfSpan, cy);
     ctx.closePath();
   }
 
@@ -637,11 +646,98 @@
     return r * SQRT3 * 0.5 - dy >= (dx - r * 0.5) * SQRT3;
   }
 
-  function pointInTrapezoid(px, py, cx, cy, w, h, slant = 12) {
-    const dy = py - cy;
-    if (Math.abs(dy) > h * 0.5) return false;
-    const rowShift = (-dy / (h * 0.5)) * slant;
-    return Math.abs(px - (cx + rowShift)) <= w * 0.5;
+  function pointInHexCellRack(px, py, cx, cy, totalW, h) {
+    const r = h / SQRT3;
+    const capTipX = r;
+    const capFaceX = r * 0.5;
+    const hh = h * 0.5;
+    const halfSpan = Math.max(capTipX, totalW * 0.5);
+    const innerShoulderX = Math.max(capFaceX, halfSpan - (capTipX - capFaceX));
+
+    const dy = Math.abs(py - cy);
+    if (dy > hh) return false;
+    const dx = Math.abs(px - cx);
+    if (dx <= innerShoulderX) return true;
+    if (dx > halfSpan) return false;
+
+    // Slope along the outer 60-degree hex tip
+    const t = (halfSpan - dx) / Math.max(0.001, halfSpan - innerShoulderX);
+    return dy <= hh * t;
+  }
+
+  // Draw a button derived directly from background hex cells (single hex or joined hex-cell rack)
+  function drawHexCellButton(cx, cy, w, h, options = {}) {
+    const {
+      fill = T.hexBtnFill,
+      stroke = T.tileSeam,
+      accentCell = false,
+      accentFill = T.hexBtnAccent,
+      leftText = '',
+      rightText = '',
+      centerText = '',
+      textColor = '#FFFFFF',
+      rightTextColor = '#FFFFFF',
+      fontScale = 1,
+      z = 1
+    } = options;
+
+    const r = h / SQRT3;
+    const capTipX = r;
+    const capFaceX = r * 0.5;
+    const halfSpan = Math.max(capTipX, w * 0.5);
+    const innerShoulderX = Math.max(capFaceX, halfSpan - (capTipX - capFaceX));
+
+    ctx.save();
+    traceHexCellRack(cx, cy, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 1.1 / z;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Left hexagonal cell badge when active/accented
+    if (accentCell) {
+      ctx.save();
+      traceHexCellRack(cx, cy, w, h, r);
+      ctx.clip();
+
+      const badgeW = r * 1.45;
+      const badgeCx = cx - halfSpan + badgeW * 0.5;
+      traceHexCellRack(badgeCx, cy, badgeW, h, r);
+      ctx.fillStyle = faultActive ? T.faultColor : accentFill;
+      ctx.fill();
+
+      // Subtle hex cell dot inside left cell
+      ctx.beginPath();
+      ctx.arc(cx - halfSpan + capTipX * 0.85, cy, h * 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    const textPadX = accentCell ? capTipX * 1.65 : capTipX * 0.95;
+    ctx.textBaseline = 'middle';
+
+    if (centerText) {
+      ctx.fillStyle = textColor;
+      ctx.font = `700 ${BASE_R * 0.165 * fontScale}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(centerText, cx, cy);
+    }
+    if (leftText) {
+      ctx.fillStyle = textColor;
+      ctx.font = `700 ${BASE_R * 0.175 * fontScale}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(leftText, cx - halfSpan + textPadX, cy);
+    }
+    if (rightText) {
+      ctx.fillStyle = rightTextColor;
+      ctx.font = `700 ${BASE_R * 0.135 * fontScale}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.fillText(rightText, cx + halfSpan - textPadX * 0.75, cy);
+    }
+
+    ctx.restore();
   }
 
   // --- DRAW: 3-STEP STARTUP QUEUE & BACKGROUND HEXAGONAL TILES ---
@@ -707,7 +803,6 @@
         ctx.strokeStyle = overflowEntry ? T.accentTeal : T.tileSeam;
         ctx.stroke();
 
-        // Render spilled overflow telemetry text directly inside adjacent background cells
         if (overflowEntry) {
           ctx.fillStyle = T.accentTeal;
           ctx.font = `700 ${BASE_R * 0.125}px monospace`;
@@ -766,12 +861,10 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 2.55);
 
-    // Recessed floor slot at (0, +3)
     traceFlatHex(keyHome.x, keyHome.y, BASE_R * 0.96);
     ctx.fillStyle = themeMode === 'LIGHT' ? '#ECEFF3' : '#0B0D10';
     ctx.fill();
 
-    // Smooth color-cycling target hexagon cell at (0, 0)
     const hue = (performance.now() * 0.055) % 360;
     const cycleStroke = `hsl(${hue.toFixed(1)}, 74%, 52%)`;
     const cycleGlow = `hsla(${hue.toFixed(1)}, 74%, 52%, 0.14)`;
@@ -794,7 +887,6 @@
     ctx.strokeStyle = cycleStroke;
     ctx.stroke();
 
-    // Elevated grey key tile at (0, +3) — must be dragged into target socket
     const hovered = hoveredHit === 'LOCK_KEY';
     const sc = 1 + keyTile.lift.val * 0.09 + (hovered && !keyTile.dragging ? 0.025 : 0);
 
@@ -853,7 +945,6 @@
     ctx.save();
     ctx.globalAlpha = centralAlpha;
 
-    // 1. Frosted Inner Content Bay
     if (modM > 0.05) {
       ctx.save();
       ctx.globalAlpha = centralAlpha * modM;
@@ -873,7 +964,6 @@
       ctx.restore();
     }
 
-    // 2. Subtle outer corner bracket ticks in Hub mode
     if (rm > 0.85 && div > 0.5 && modM < 0.1 && splM < 0.1) {
       const bracketAlpha = ((rm - 0.85) / 0.15) * div * (1 - modM) * (1 - splM);
       ctx.save();
@@ -891,7 +981,6 @@
       ctx.restore();
     }
 
-    // 3. 6 Beveled Trapezoid Segments
     const effectiveAngle = rotorAngle.val * (1 - splM);
 
     ctx.save();
@@ -984,7 +1073,6 @@
     }
     ctx.restore();
 
-    // 4. Bottom Teal Detent Pointer Triangle in Hub mode
     if (showLabels && rm > 0.9 && div > 0.8) {
       const triY = outerR * (SQRT3 * 0.5) + BASE_R * 0.04;
       const triW = BASE_R * 0.14;
@@ -998,7 +1086,7 @@
       ctx.fill();
     }
 
-    // 5. 6 Inner Dots (1:1 Rotation with Dial) + < DIAL > Core
+    // 6 Inner Dots (1:1 Rotation with Dial) + < DIAL > Core
     const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM);
     if (dm > 0.02) {
       const dotRingR = BASE_R * 1.18;
@@ -1049,7 +1137,7 @@
       ctx.restore();
     }
 
-    // 6. Startup, Reboot & Shutdown Core Progress Bar
+    // Startup, Reboot & Shutdown Core Hex-Cell Progress Bar
     if ((appState === 'STARTUP' && rm > 0.55) || appState === 'REBOOT' || (appState === 'SHUTDOWN' && rm > 0.45)) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, rm * 1.4);
@@ -1068,16 +1156,16 @@
           : 'COLLAPSING LATTICE';
       ctx.fillText(statusText, 0, -BASE_R * 0.18);
 
-      const barW = BASE_R * 1.95;
-      const barH = BASE_R * 0.20;
+      const barW = BASE_R * 2.05;
+      const barH = BASE_R * 0.24;
       const barY = BASE_R * 0.22;
-      traceTrapezoidStrip(0, barY, barW, barH, 8);
-      ctx.fillStyle = T.stripSecondary;
+      traceHexCellRack(0, barY, barW, barH);
+      ctx.fillStyle = T.hexBtnMutedFill;
       ctx.fill();
 
       const prog = Math.max(0.05, Math.min(1, statusBarProgress.val));
       ctx.save();
-      traceTrapezoidStrip(0, barY, barW, barH, 8);
+      traceHexCellRack(0, barY, barW, barH);
       ctx.clip();
       ctx.fillStyle =
         appState === 'STARTUP'
@@ -1085,7 +1173,7 @@
           : appState === 'REBOOT'
           ? T.accentAmber
           : T.executeFill;
-      ctx.fillRect(-barW * 0.55, barY - barH * 0.5, barW * 1.1 * prog, barH);
+      ctx.fillRect(-barW * 0.6, barY - barH * 0.5, barW * 1.2 * prog, barH);
       ctx.restore();
 
       ctx.restore();
@@ -1120,7 +1208,7 @@
         x: BASE_R * 6.45,
         y: BASE_R * 1.45,
         w: BASE_R * 3.8,
-        h: BASE_R * 0.48
+        h: BASE_R * 0.52
       };
     }
     return {
@@ -1128,7 +1216,7 @@
       x: 0,
       y: BASE_R * 4.55,
       w: BASE_R * 3.45,
-      h: BASE_R * 0.45
+      h: BASE_R * 0.50
     };
   }
 
@@ -1216,6 +1304,7 @@
     const mm = matrixMorph.val;
     if (mm <= 0.02) return;
 
+    const z = camera.zoom.val;
     const nodes = getMatrixHexNodes();
     const coreR = BASE_R * 1.45;
 
@@ -1244,15 +1333,11 @@
 
     const bar = getMatrixCollapseBar();
     const barHovered = hoveredHit === bar.id;
-    traceTrapezoidStrip(bar.x, bar.y, bar.w, bar.h, 12);
-    ctx.fillStyle = barHovered ? T.bevelActiveOuter : T.stripAccentBar;
-    ctx.fill();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('COLLAPSE TO DIAL', bar.x, bar.y);
+    drawHexCellButton(bar.x, bar.y, bar.w, bar.h, {
+      fill: barHovered ? T.bevelActiveOuter : T.hexBtnAccent,
+      centerText: 'COLLAPSE TO DIAL',
+      z
+    });
 
     if (isWideScreen()) {
       const sector = SECTORS[activeSectorIdx];
@@ -1265,11 +1350,12 @@
       sector.items.forEach((item, idx) => {
         const iy = -BASE_R * 0.95 + idx * (BASE_R * 0.72);
         const hovered = hoveredHit === `MATRIX_SUB_${idx}`;
-        drawTrapezoidMenuRow(rx, iy, BASE_R * 4.5, BASE_R * 0.52, {
-          fill: hovered ? T.stripHover : T.stripFill,
-          accentLeft: true,
+        drawHexCellButton(rx, iy, BASE_R * 4.5, BASE_R * 0.56, {
+          fill: hovered ? T.hexBtnHover : T.hexBtnFill,
+          accentCell: true,
           leftText: item.title,
-          rightText: item.tag
+          rightText: item.tag,
+          z
         });
       });
     }
@@ -1277,81 +1363,27 @@
     ctx.restore();
   }
 
-  // --- HELPER: SLANTED TRAPEZOIDAL MENU ROW ---
-  function drawTrapezoidMenuRow(cx, cy, w, h, options = {}) {
-    const {
-      fill = T.stripFill,
-      accentLeft = false,
-      leftText = '',
-      rightText = '',
-      centerText = '',
-      textColor = '#FFFFFF',
-      rightTextColor = '#FFFFFF'
-    } = options;
-
-    const slant = 12;
-    ctx.save();
-    traceTrapezoidStrip(cx, cy, w, h, slant);
-    ctx.fillStyle = fill;
-    ctx.fill();
-
-    if (accentLeft) {
-      const hw = w * 0.5;
-      const hh = h * 0.5;
-      const barW = 14;
-      ctx.beginPath();
-      ctx.moveTo(cx - hw + slant, cy - hh);
-      ctx.lineTo(cx - hw + slant + barW, cy - hh);
-      ctx.lineTo(cx - hw - slant + barW, cy + hh);
-      ctx.lineTo(cx - hw - slant, cy + hh);
-      ctx.closePath();
-      ctx.fillStyle = faultActive ? T.faultColor : T.stripAccentBar;
-      ctx.fill();
-    }
-
-    ctx.textBaseline = 'middle';
-    if (centerText) {
-      ctx.fillStyle = textColor;
-      ctx.font = `700 ${BASE_R * 0.175}px "Segoe UI", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(centerText, cx, cy);
-    }
-    if (leftText) {
-      ctx.fillStyle = textColor;
-      ctx.font = `700 ${BASE_R * 0.185}px "Segoe UI", sans-serif`;
-      ctx.textAlign = 'left';
-      ctx.fillText(leftText, cx - w * 0.5 + 26, cy);
-    }
-    if (rightText) {
-      ctx.fillStyle = rightTextColor;
-      ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.fillText(rightText, cx + w * 0.5 - 22, cy);
-    }
-    ctx.restore();
-  }
-
-  // --- OPERATOR LOGIN & HUB MENU STRIPS ---
+  // --- OPERATOR LOGIN & HUB MENU HEX-CELL BUTTONS ---
   function getLoginStripsWorld() {
     if (isWideScreen()) {
       const cx = BASE_R * 6.0;
       const stripW = BASE_R * 5.0;
-      const stripH = BASE_R * 0.56;
-      const gapY = BASE_R * 0.72;
+      const stripH = BASE_R * 0.58;
+      const gapY = BASE_R * 0.74;
       return [
         { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: cx, y: -gapY, w: stripW, h: stripH, accent: true },
         { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: cx, y: 0, w: stripW, h: stripH, accent: true },
-        { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: cx, y: gapY * 1.15, w: stripW * 0.74, h: stripH * 0.88, accent: false }
+        { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: cx, y: gapY * 1.15, w: stripW * 0.76, h: stripH * 0.92, accent: false }
       ];
     }
     const stripW = BASE_R * 5.05;
-    const stripH = BASE_R * 0.54;
+    const stripH = BASE_R * 0.56;
     const startY = BASE_R * 3.05;
-    const gapY = BASE_R * 0.68;
+    const gapY = BASE_R * 0.70;
     return [
       { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: 0, y: startY, w: stripW, h: stripH, accent: true },
       { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: 0, y: startY + gapY, w: stripW, h: stripH, accent: true },
-      { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: 0, y: startY + gapY * 2.05, w: stripW * 0.74, h: stripH * 0.88, accent: false }
+      { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: 0, y: startY + gapY * 2.05, w: stripW * 0.76, h: stripH * 0.92, accent: false }
     ];
   }
 
@@ -1360,6 +1392,7 @@
     const sm = stripsMorph.val;
     if (sm <= 0.01) return;
 
+    const z = camera.zoom.val;
     ctx.save();
     ctx.globalAlpha = sm;
 
@@ -1385,17 +1418,19 @@
       ctx.scale(scaleX, 1);
 
       if (s.accent) {
-        drawTrapezoidMenuRow(0, 0, s.w, s.h, {
-          fill: hovered ? T.stripHover : T.stripFill,
-          accentLeft: true,
+        drawHexCellButton(0, 0, s.w, s.h, {
+          fill: hovered ? T.hexBtnHover : T.hexBtnFill,
+          accentCell: true,
           leftText: s.label,
-          rightText: s.tag
+          rightText: s.tag,
+          z
         });
       } else {
-        drawTrapezoidMenuRow(0, 0, s.w, s.h, {
-          fill: hovered ? T.stripHover : T.stripSecondary,
+        drawHexCellButton(0, 0, s.w, s.h, {
+          fill: hovered ? T.hexBtnMutedHover : T.hexBtnMutedFill,
           centerText: s.label,
-          textColor: T.textSecondary
+          textColor: T.textSecondary,
+          z
         });
       }
       ctx.restore();
@@ -1409,8 +1444,8 @@
     if (isWideScreen()) {
       const cx = BASE_R * 6.05;
       const stripW = BASE_R * 5.25;
-      const stripH = BASE_R * 0.56;
-      const gapY = BASE_R * 0.74;
+      const stripH = BASE_R * 0.58;
+      const gapY = BASE_R * 0.75;
       return sector.items.map((item, idx) => ({
         id: `HUB_ITEM_${idx}`,
         index: idx,
@@ -1423,9 +1458,9 @@
     }
 
     const stripW = BASE_R * 5.25;
-    const stripH = BASE_R * 0.54;
+    const stripH = BASE_R * 0.56;
     const startY = BASE_R * 3.05;
-    const gapY = BASE_R * 0.67;
+    const gapY = BASE_R * 0.69;
 
     return sector.items.map((item, idx) => ({
       id: `HUB_ITEM_${idx}`,
@@ -1443,6 +1478,7 @@
     const sm = stripsMorph.val;
     if (sm <= 0.01) return;
 
+    const z = camera.zoom.val;
     ctx.save();
     ctx.globalAlpha = sm;
 
@@ -1462,11 +1498,12 @@
       ctx.translate(s.x, s.y);
       ctx.scale(scaleX, 1);
 
-      drawTrapezoidMenuRow(0, 0, s.w, s.h, {
-        fill: hovered ? T.stripHover : T.stripFill,
-        accentLeft: true,
+      drawHexCellButton(0, 0, s.w, s.h, {
+        fill: hovered ? T.hexBtnHover : T.hexBtnFill,
+        accentCell: true,
         leftText: s.item.title,
-        rightText: s.item.tag
+        rightText: s.item.tag,
+        z
       });
 
       ctx.restore();
@@ -1478,7 +1515,7 @@
   // --- DRAW: SPLIT-HEX SAFETY INTERLOCK DIALOGUE ---
   function getSplitDialogueButtons() {
     const btnW = BASE_R * 2.05;
-    const btnH = BASE_R * 0.52;
+    const btnH = BASE_R * 0.54;
     const y = BASE_R * 0.85;
     return [
       {
@@ -1506,6 +1543,7 @@
     const sm = splitMorph.val;
     if (sm <= 0.05 || !dialogueContext) return;
 
+    const z = camera.zoom.val;
     ctx.save();
     ctx.globalAlpha = sm;
 
@@ -1533,7 +1571,7 @@
 
     for (let i = 0; i < segCount; i++) {
       const sx = -totalW * 0.5 + i * (segW + gap);
-      ctx.fillStyle = i <= pulseIdx ? T.stripAccentBar : T.bevelOuter;
+      ctx.fillStyle = i <= pulseIdx ? T.hexBtnAccent : T.bevelOuter;
       ctx.fillRect(sx, barY - segH * 0.5, segW, segH);
     }
 
@@ -1542,13 +1580,11 @@
     ctx.fillText('ARE YOU SURE YOU WANT TO PROCEED?', 0, BASE_R * 0.38);
 
     getSplitDialogueButtons().forEach(b => {
-      traceTrapezoidStrip(b.x, b.y, b.w, b.h, 11);
-      ctx.fillStyle = b.fill;
-      ctx.fill();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 ${BASE_R * 0.175}px "Segoe UI", sans-serif`;
-      ctx.fillText(b.label, b.x, b.y);
+      drawHexCellButton(b.x, b.y, b.w, b.h, {
+        fill: b.fill,
+        centerText: b.label,
+        z
+      });
     });
 
     ctx.restore();
@@ -1563,7 +1599,7 @@
       x: 0,
       y,
       w: BASE_R * 3.45,
-      h: BASE_R * 0.48
+      h: BASE_R * 0.52
     };
   }
 
@@ -1630,8 +1666,8 @@
           : hasDirective
           ? T.bevelOuter
           : isHov
-          ? T.topPillHover
-          : T.topPillFill;
+          ? T.hexBtnMutedHover
+          : T.hexBtnMutedFill;
         ctx.fillRect(cx - cellSize * 0.5, cy - cellSize * 0.5, cellSize, cellSize);
 
         ctx.fillStyle = isSelected ? '#FFFFFF' : T.textPrimary;
@@ -1647,20 +1683,21 @@
       }
     } else if (activeModule.module === 'CONTROL_DECK') {
       const rowW = BASE_R * 4.25;
-      const rowH = BASE_R * 0.48;
+      const rowH = BASE_R * 0.52;
       const gapY = BASE_R * 0.62;
       const startY = -gapY * 1.5;
 
       deckToggles.forEach((tg, i) => {
         const ry = startY + i * gapY;
-        const taper = 1 - Math.abs(i - 1.5) * 0.09;
+        const taper = 1 - Math.abs(i - 1.5) * 0.08;
         const hovered = hoveredHit === `DECK_TOGGLE_${i}`;
-        drawTrapezoidMenuRow(0, ry, rowW * taper, rowH, {
-          fill: hovered ? T.stripHover : T.stripFill,
-          accentLeft: tg.state,
+        drawHexCellButton(0, ry, rowW * taper, rowH, {
+          fill: hovered ? T.hexBtnHover : T.hexBtnFill,
+          accentCell: tg.state,
           leftText: tg.label,
           rightText: tg.state ? 'ONLINE' : 'OFFLINE',
-          rightTextColor: tg.state ? '#FFFFFF' : T.textSecondary
+          rightTextColor: tg.state ? '#FFFFFF' : T.textSecondary,
+          z
         });
       });
     } else if (activeModule.module === 'EVENT_LOG') {
@@ -1710,10 +1747,11 @@
       ctx.font = `700 ${BASE_R * 0.44}px monospace`;
       ctx.fillText(vaultSeed, 0, -BASE_R * 0.1);
 
-      drawTrapezoidMenuRow(0, BASE_R * 0.85, BASE_R * 3.5, BASE_R * 0.52, {
-        fill: hoveredHit === 'VAULT_ROTATE' ? T.stripHover : T.stripFill,
-        accentLeft: true,
-        centerText: 'ROTATE MATRIX KEY'
+      drawHexCellButton(0, BASE_R * 0.85, BASE_R * 3.5, BASE_R * 0.54, {
+        fill: hoveredHit === 'VAULT_ROTATE' ? T.hexBtnHover : T.hexBtnFill,
+        accentCell: true,
+        centerText: 'ROTATE MATRIX KEY',
+        z
       });
     } else if (activeModule.module === 'MEDIA_DECK') {
       const bars = 15;
@@ -1730,9 +1768,11 @@
         ctx.fillRect(-barSpan * 0.5 + i * step + 2, -BASE_R * 0.25 - bh * 0.5, step - 4, bh);
       }
 
-      drawTrapezoidMenuRow(0, BASE_R * 1.0, BASE_R * 3.3, BASE_R * 0.50, {
-        fill: hoveredHit === 'MEDIA_TOGGLE' ? T.stripHover : T.stripFill,
-        centerText: mediaPlaying ? 'MUTE CARRIER' : 'ENGAGE CARRIER'
+      drawHexCellButton(0, BASE_R * 1.0, BASE_R * 3.3, BASE_R * 0.52, {
+        fill: hoveredHit === 'MEDIA_TOGGLE' ? T.hexBtnHover : T.hexBtnFill,
+        accentCell: mediaPlaying,
+        centerText: mediaPlaying ? 'MUTE CARRIER' : 'ENGAGE CARRIER',
+        z
       });
     } else {
       const metrics = [
@@ -1742,31 +1782,28 @@
       ];
       metrics.forEach((m, i) => {
         const my = (-1 + i) * (BASE_R * 0.68);
-        drawTrapezoidMenuRow(0, my, BASE_R * 4.1, BASE_R * 0.50, {
-          fill: T.stripFill,
-          accentLeft: true,
+        drawHexCellButton(0, my, BASE_R * 4.1, BASE_R * 0.52, {
+          fill: T.hexBtnFill,
+          accentCell: true,
           leftText: m.k,
-          rightText: m.v
+          rightText: m.v,
+          z
         });
       });
     }
 
     const ret = getReturnDialBarWorld();
     const retHov = hoveredHit === ret.id;
-    traceTrapezoidStrip(ret.x, ret.y, ret.w, ret.h, 12);
-    ctx.fillStyle = retHov ? T.bevelActiveOuter : T.stripAccentBar;
-    ctx.fill();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('RETURN DIAL', ret.x, ret.y);
+    drawHexCellButton(ret.x, ret.y, ret.w, ret.h, {
+      fill: retHov ? T.bevelActiveOuter : T.hexBtnAccent,
+      centerText: 'RETURN DIAL',
+      z
+    });
 
     ctx.restore();
   }
 
-  // --- DRAW: TOP SCREEN-SPACE HUD BAR ---
+  // --- DRAW: TOP SCREEN-SPACE HUD BAR (HEX-CELL PILLS) ---
   function getTopPillsScreen() {
     const pillH = 26;
     const y = 26;
@@ -1808,13 +1845,31 @@
 
     getTopPillsScreen().forEach(p => {
       const hovered = hoveredHit === p.id;
-      traceTrapezoidStrip(p.x, p.y, p.w, p.h, 8);
+      const r = p.h / SQRT3;
+      const capTipX = r;
+      const capFaceX = r * 0.5;
+      const hh = p.h * 0.5;
+      const halfSpan = Math.max(capTipX, p.w * 0.5);
+      const innerShoulderX = Math.max(capFaceX, halfSpan - (capTipX - capFaceX));
+
+      ctx.beginPath();
+      ctx.moveTo(p.x - innerShoulderX, p.y - hh);
+      ctx.lineTo(p.x + innerShoulderX, p.y - hh);
+      ctx.lineTo(p.x + halfSpan, p.y);
+      ctx.lineTo(p.x + innerShoulderX, p.y + hh);
+      ctx.lineTo(p.x - innerShoulderX, p.y + hh);
+      ctx.lineTo(p.x - halfSpan, p.y);
+      ctx.closePath();
+
       ctx.fillStyle = p.active
         ? T.faultColor
         : hovered
-        ? T.topPillHover
-        : T.topPillFill;
+        ? T.hexBtnMutedHover
+        : T.hexBtnMutedFill;
       ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = T.tileSeam;
+      ctx.stroke();
 
       ctx.fillStyle = p.active ? '#FFFFFF' : T.textPrimary;
       ctx.font = '700 10px "Segoe UI", sans-serif';
@@ -1829,7 +1884,7 @@
   function hitTest(sx, sy) {
     if (topBarMorph.val > 0.6) {
       for (const p of getTopPillsScreen()) {
-        if (pointInTrapezoid(sx, sy, p.x, p.y, p.w, p.h, 8)) {
+        if (pointInHexCellRack(sx, sy, p.x, p.y, p.w, p.h)) {
           return { id: p.id };
         }
       }
@@ -1853,7 +1908,7 @@
 
     if (appState === 'OPERATOR_LOGIN' && stripsMorph.val > 0.6) {
       for (const s of getLoginStripsWorld()) {
-        if (pointInTrapezoid(w.x, w.y, s.x, s.y, s.w, s.h, 12)) {
+        if (pointInHexCellRack(w.x, w.y, s.x, s.y, s.w, s.h)) {
           return { id: s.id };
         }
       }
@@ -1861,7 +1916,7 @@
 
     if (appState === 'HUB' && stripsMorph.val > 0.6) {
       for (const s of getHubMenuStripsWorld()) {
-        if (pointInTrapezoid(w.x, w.y, s.x, s.y, s.w, s.h, 12)) {
+        if (pointInHexCellRack(w.x, w.y, s.x, s.y, s.w, s.h)) {
           return { id: s.id, index: s.index, item: s.item };
         }
       }
@@ -1869,7 +1924,7 @@
 
     if (appState === 'MATRIX_VIEW' && matrixMorph.val > 0.6) {
       const bar = getMatrixCollapseBar();
-      if (pointInTrapezoid(w.x, w.y, bar.x, bar.y, bar.w, bar.h, 12)) {
+      if (pointInHexCellRack(w.x, w.y, bar.x, bar.y, bar.w, bar.h)) {
         return { id: bar.id };
       }
       if (pointInFlatHex(w.x, w.y, 0, 0, BASE_R * 1.45)) {
@@ -1885,7 +1940,7 @@
         const rx = BASE_R * 6.45;
         for (let idx = 0; idx < sector.items.length; idx++) {
           const iy = -BASE_R * 0.95 + idx * (BASE_R * 0.72);
-          if (pointInTrapezoid(w.x, w.y, rx, iy, BASE_R * 4.5, BASE_R * 0.52, 12)) {
+          if (pointInHexCellRack(w.x, w.y, rx, iy, BASE_R * 4.5, BASE_R * 0.56)) {
             return { id: `MATRIX_SUB_${idx}`, item: sector.items[idx] };
           }
         }
@@ -1894,7 +1949,7 @@
 
     if (appState === 'DIALOGUE' && splitMorph.val > 0.6) {
       for (const b of getSplitDialogueButtons()) {
-        if (pointInTrapezoid(w.x, w.y, b.x, b.y, b.w, b.h, 11)) {
+        if (pointInHexCellRack(w.x, w.y, b.x, b.y, b.w, b.h)) {
           return { id: b.id };
         }
       }
@@ -1902,7 +1957,7 @@
 
     if (appState === 'MODULE_VIEW' && moduleMorph.val > 0.6 && activeModule) {
       const ret = getReturnDialBarWorld();
-      if (pointInTrapezoid(w.x, w.y, ret.x, ret.y, ret.w, ret.h, 12)) {
+      if (pointInHexCellRack(w.x, w.y, ret.x, ret.y, ret.w, ret.h)) {
         return { id: ret.id };
       }
 
@@ -1924,22 +1979,22 @@
         }
       } else if (activeModule.module === 'CONTROL_DECK') {
         const rowW = BASE_R * 4.25;
-        const rowH = BASE_R * 0.48;
+        const rowH = BASE_R * 0.52;
         const gapY = BASE_R * 0.62;
         const startY = -gapY * 1.5;
         for (let i = 0; i < 4; i++) {
           const ry = startY + i * gapY;
-          const taper = 1 - Math.abs(i - 1.5) * 0.09;
-          if (pointInTrapezoid(w.x, w.y, 0, ry, rowW * taper, rowH, 12)) {
+          const taper = 1 - Math.abs(i - 1.5) * 0.08;
+          if (pointInHexCellRack(w.x, w.y, 0, ry, rowW * taper, rowH)) {
             return { id: `DECK_TOGGLE_${i}`, index: i };
           }
         }
       } else if (activeModule.module === 'VAULT_CIPHER') {
-        if (pointInTrapezoid(w.x, w.y, 0, BASE_R * 0.85, BASE_R * 3.5, BASE_R * 0.52, 12)) {
+        if (pointInHexCellRack(w.x, w.y, 0, BASE_R * 0.85, BASE_R * 3.5, BASE_R * 0.54)) {
           return { id: 'VAULT_ROTATE' };
         }
       } else if (activeModule.module === 'MEDIA_DECK') {
-        if (pointInTrapezoid(w.x, w.y, 0, BASE_R * 1.0, BASE_R * 3.3, BASE_R * 0.50, 12)) {
+        if (pointInHexCellRack(w.x, w.y, 0, BASE_R * 1.0, BASE_R * 3.3, BASE_R * 0.52)) {
           return { id: 'MEDIA_TOGGLE' };
         }
       }
