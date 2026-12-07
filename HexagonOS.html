@@ -35,25 +35,27 @@
   const canvas = document.getElementById('osCanvas');
   const ctx = canvas.getContext('2d');
 
-  // --- CRISP WHITE & SLATE PALETTES ---
+  // --- CRISP WHITE & SLATE PALETTES (NO TEAL) ---
   const THEMES = {
     LIGHT: {
       bg: '#FFFFFF',
       tileFill: '#FAFAFC',
       tileHoverFill: '#F2F4F7',
       tileSeam: '#E6E9EE',
+      tileActiveFill: '#E6ECEA',
+      tileActiveStroke: '#8FA39E',
       tileShadow: 'rgba(18, 22, 28, 0.09)',
       textPrimary: '#1A1D21',
       textSecondary: '#666D77',
-      clockFill: '#B0B5BD',
+      clockFill: '#6D737B',
       bevelOuter: '#B4B8BF',
       bevelInner: '#D3D6DC',
       bevelActiveOuter: '#7A7F87',
       bevelActiveInner: '#969BA3',
       bevelSeam: '#FFFFFF',
       dotInactive: '#B0B5BD',
-      dotActive: '#216B69',
-      accentTeal: '#216B69',
+      dotActive: '#5E6670',
+      accentSlate: '#5E6670',
       accentAmber: '#D9822B',
       keyFill: '#AEB3BA',
       keyStroke: '#8F959E',
@@ -76,25 +78,27 @@
       tileFill: '#14181D',
       tileHoverFill: '#1B2027',
       tileSeam: '#212730',
+      tileActiveFill: '#1E252D',
+      tileActiveStroke: '#586472',
       tileShadow: 'rgba(0, 0, 0, 0.48)',
       textPrimary: '#F2F5F8',
       textSecondary: '#949CA6',
-      clockFill: '#545C66',
+      clockFill: '#7D8692',
       bevelOuter: '#2C323A',
       bevelInner: '#3E4651',
       bevelActiveOuter: '#4D5764',
       bevelActiveInner: '#636F7E',
       bevelSeam: '#0E1115',
       dotInactive: '#3F4751',
-      dotActive: '#4DB6AC',
-      accentTeal: '#4DB6AC',
+      dotActive: '#9AA4B0',
+      accentSlate: '#9AA4B0',
       accentAmber: '#FFB74D',
       keyFill: '#4D5560',
       keyStroke: '#667180',
       hexBtnFill: '#242A32',
       hexBtnHover: '#2E3640',
       hexBtnActiveFill: '#3B4450',
-      hexBtnAccent: '#4DB6AC',
+      hexBtnAccent: '#5C6672',
       hexBtnMutedFill: '#1D2229',
       hexBtnMutedHover: '#272E37',
       bayFill: '#161B21',
@@ -303,6 +307,17 @@
 
   function isWideScreen() {
     return width >= height * 1.12 && width >= 620;
+  }
+
+  function isSolidGridState() {
+    return (
+      appState === 'QUEUE_TILES' ||
+      appState === 'QUEUE_FIELD' ||
+      appState === 'QUEUE_READY' ||
+      appState === 'STARTUP' ||
+      appState === 'LOCK_SCREEN' ||
+      appState === 'SHUTDOWN'
+    );
   }
 
   function updateCameraTargets(immediate = false) {
@@ -606,7 +621,7 @@
     rotateSectorToDetent(nextIdx);
   }
 
-  // --- HEX-CELL GEOMETRY PRIMITIVES (DERIVED FROM BACKGROUND LATTICE CELLS) ---
+  // --- HEX-CELL GEOMETRY PRIMITIVES ---
   function traceFlatHex(cx, cy, r) {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -619,8 +634,6 @@
     ctx.closePath();
   }
 
-  // Joined horizontal honeycomb cell-rack derived from adjacent flat-top hex cells
-  // Left & right caps are true 60° hex tips; middle spans joined flat hex faces
   function traceHexCellRack(cx, cy, totalW, h, capR = null) {
     const r = capR || h / SQRT3;
     const capTipX = r;
@@ -660,12 +673,10 @@
     if (dx <= innerShoulderX) return true;
     if (dx > halfSpan) return false;
 
-    // Slope along the outer 60-degree hex tip
     const t = (halfSpan - dx) / Math.max(0.001, halfSpan - innerShoulderX);
     return dy <= hh * t;
   }
 
-  // Draw a button derived directly from background hex cells (single hex or joined hex-cell rack)
   function drawHexCellButton(cx, cy, w, h, options = {}) {
     const {
       fill = T.hexBtnFill,
@@ -685,7 +696,6 @@
     const capTipX = r;
     const capFaceX = r * 0.5;
     const halfSpan = Math.max(capTipX, w * 0.5);
-    const innerShoulderX = Math.max(capFaceX, halfSpan - (capTipX - capFaceX));
 
     ctx.save();
     traceHexCellRack(cx, cy, w, h, r);
@@ -695,7 +705,6 @@
     ctx.strokeStyle = stroke;
     ctx.stroke();
 
-    // Left hexagonal cell badge when active/accented
     if (accentCell) {
       ctx.save();
       traceHexCellRack(cx, cy, w, h, r);
@@ -707,7 +716,6 @@
       ctx.fillStyle = faultActive ? T.faultColor : accentFill;
       ctx.fill();
 
-      // Subtle hex cell dot inside left cell
       ctx.beginPath();
       ctx.arc(cx - halfSpan + capTipX * 0.85, cy, h * 0.14, 0, Math.PI * 2);
       ctx.fillStyle = '#FFFFFF';
@@ -740,7 +748,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: 3-STEP STARTUP QUEUE & BACKGROUND HEXAGONAL TILES ---
+  // --- DRAW: DYNAMIC WALLPAPER (ACTIVE IN ACTIVE OS STATES; SOLID GRID ON STARTUP & LOCK) ---
   function drawFilledTileSubstrate() {
     const popProg = tilePopProgress.val;
     if (popProg <= 0.005) return;
@@ -757,17 +765,8 @@
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
     const flushTileR = BASE_R - 0.6 / z;
-
-    // Background-cell overflow for EVENT LOG when content exceeds primary hexagon
-    const showOverflowCells = appState === 'MODULE_VIEW' && moduleMorph.val > 0.7 && activeModule && activeModule.module === 'EVENT_LOG';
-    const overflowCoords = showOverflowCells
-      ? [
-          { col: -3, row: -2, text: eventLogs[6] },
-          { col: 3, row: -2, text: eventLogs[7] },
-          { col: -3, row: 2, text: eventLogs[8] },
-          { col: 3, row: 2, text: eventLogs[9] }
-        ]
-      : [];
+    const solidGridOnly = isSolidGridState();
+    const tSec = performance.now() * 0.001;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
@@ -784,7 +783,15 @@
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
         const scalePulse = 0.7 + 0.3 * localPop;
-        const overflowEntry = overflowCoords.find(o => o.col === col && o.row === row);
+
+        // Subtle active wallpaper wave only in active OS states (never on startup or lock screen)
+        let activeWave = 0;
+        if (!solidGridOnly && tess > 0.85) {
+          const wave = Math.sin(tSec * 1.15 + col * 0.42 - row * 0.34 + h * 6.2831);
+          if (wave > 0.78) {
+            activeWave = (wave - 0.78) / 0.22;
+          }
+        }
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
@@ -792,28 +799,16 @@
         ctx.globalAlpha = localPop;
 
         traceFlatHex(0, 0, tileR);
-        ctx.fillStyle = overflowEntry
-          ? T.bayFill
+        ctx.fillStyle = activeWave > 0.05
+          ? T.tileActiveFill
           : hoverTile
           ? T.tileHoverFill
           : T.tileFill;
         ctx.fill();
 
-        ctx.lineWidth = (overflowEntry ? 1.5 : 1.15 - 0.3 * tess) / z;
-        ctx.strokeStyle = overflowEntry ? T.accentTeal : T.tileSeam;
+        ctx.lineWidth = (activeWave > 0.05 ? 1.35 : 1.15 - 0.3 * tess) / z;
+        ctx.strokeStyle = activeWave > 0.05 ? T.tileActiveStroke : T.tileSeam;
         ctx.stroke();
-
-        if (overflowEntry) {
-          ctx.fillStyle = T.accentTeal;
-          ctx.font = `700 ${BASE_R * 0.125}px monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          const parts = overflowEntry.text.split(' // ');
-          ctx.fillText(parts[0] || '', 0, -BASE_R * 0.14);
-          ctx.fillStyle = T.textPrimary;
-          ctx.font = `700 ${BASE_R * 0.11}px "Segoe UI", sans-serif`;
-          ctx.fillText((parts[1] || '').slice(0, 14), 0, BASE_R * 0.12);
-        }
 
         ctx.restore();
       }
@@ -843,7 +838,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: LOCK SCREEN (COLOR-CYCLING TARGET SOCKET + DRAG-ONLY UNLOCK) ---
+  // --- DRAW: LOCK SCREEN (SOLID GRID + CLOCK + LOCK HEX + DRAG-ONLY KEY TILE) ---
   function drawLockScreenTiles() {
     const vis = lockUIAlpha.val;
     if (vis <= 0.01) return;
@@ -853,40 +848,50 @@
     ctx.globalAlpha = vis;
 
     const now = new Date();
-    const hrs = now.getHours() % 12 || 12;
+    const hrs = String(now.getHours()).padStart(2, '0');
     const mins = String(now.getMinutes()).padStart(2, '0');
     ctx.fillStyle = T.clockFill;
-    ctx.font = `300 ${BASE_R * 1.48}px "Segoe UI", -apple-system, sans-serif`;
+    ctx.font = `400 ${BASE_R * 1.15}px "Segoe UI", -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 2.55);
+    ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 1.75);
 
-    traceFlatHex(keyHome.x, keyHome.y, BASE_R * 0.96);
-    ctx.fillStyle = themeMode === 'LIGHT' ? '#ECEFF3' : '#0B0D10';
+    // Subtle recessed lock socket at center (0, 0)
+    traceFlatHex(0, 0, BASE_R * 0.96);
+    ctx.fillStyle = themeMode === 'LIGHT' ? '#EAECEF' : '#12161B';
+    ctx.fill();
+    ctx.lineWidth = 1.1 / z;
+    ctx.strokeStyle = T.tileSeam;
+    ctx.stroke();
+
+    // Beveled lock emblem centered in socket
+    const lockOuterR = BASE_R * 0.74;
+    const lockMidR = BASE_R * 0.56;
+    const lockInnerR = BASE_R * 0.42;
+
+    traceFlatHex(0, 0, lockOuterR);
+    ctx.fillStyle = T.bevelOuter;
     ctx.fill();
 
-    const hue = (performance.now() * 0.055) % 360;
-    const cycleStroke = `hsl(${hue.toFixed(1)}, 74%, 52%)`;
-    const cycleGlow = `hsla(${hue.toFixed(1)}, 74%, 52%, 0.14)`;
+    traceFlatHex(0, 0, lockMidR);
+    ctx.fillStyle = T.bevelInner;
+    ctx.fill();
 
-    const dist = Math.hypot(keyTile.x.val, keyTile.y.val);
-    const homeDist = Math.hypot(keyHome.x, keyHome.y);
-    const prox = Math.max(0, Math.min(1, 1 - dist / homeDist));
-
-    traceFlatHex(0, 0, BASE_R * (0.985 + prox * 0.035));
+    traceFlatHex(0, 0, lockInnerR);
     ctx.fillStyle = T.tileFill;
     ctx.fill();
 
-    ctx.save();
-    ctx.globalAlpha = vis * (0.35 + prox * 0.65);
-    ctx.fillStyle = cycleGlow;
-    ctx.fill();
-    ctx.restore();
-
-    ctx.lineWidth = (2.4 + prox * 1.5) / z;
-    ctx.strokeStyle = cycleStroke;
+    // Compact padlock icon inside lock hex
+    ctx.strokeStyle = T.textSecondary;
+    ctx.lineWidth = 1.8 / z;
+    ctx.beginPath();
+    ctx.arc(0, -BASE_R * 0.06, BASE_R * 0.09, Math.PI, 0);
     ctx.stroke();
 
+    ctx.fillStyle = T.textSecondary;
+    ctx.fillRect(-BASE_R * 0.12, -BASE_R * 0.05, BASE_R * 0.24, BASE_R * 0.18);
+
+    // Elevated grey key tile at (0, +3) — drag into center socket to unlock
     const hovered = hoveredHit === 'LOCK_KEY';
     const sc = 1 + keyTile.lift.val * 0.09 + (hovered && !keyTile.dragging ? 0.025 : 0);
 
@@ -1082,11 +1087,10 @@
       ctx.lineTo(-triW, triY + triH);
       ctx.lineTo(triW, triY + triH);
       ctx.closePath();
-      ctx.fillStyle = faultActive ? T.faultColor : T.accentTeal;
+      ctx.fillStyle = faultActive ? T.faultColor : T.accentSlate;
       ctx.fill();
     }
 
-    // 6 Inner Dots (1:1 Rotation with Dial) + < DIAL > Core
     const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM);
     if (dm > 0.02) {
       const dotRingR = BASE_R * 1.18;
@@ -1121,15 +1125,15 @@
         ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
         ctx.fillText('AUTHENTICATING', 0, 0);
       } else if (appState === 'HUB') {
-        ctx.fillStyle = hoveredHit === 'DIAL_PREV' ? T.accentTeal : T.textSecondary;
+        ctx.fillStyle = hoveredHit === 'DIAL_PREV' ? T.accentSlate : T.textSecondary;
         ctx.font = `700 ${BASE_R * 0.24}px "Segoe UI", sans-serif`;
         ctx.fillText('‹', -BASE_R * 0.56, 0);
 
-        ctx.fillStyle = hoveredHit === 'DIAL_CENTER' ? T.accentTeal : T.textPrimary;
+        ctx.fillStyle = hoveredHit === 'DIAL_CENTER' ? T.accentSlate : T.textPrimary;
         ctx.font = `700 ${BASE_R * 0.18}px "Segoe UI", sans-serif`;
         ctx.fillText('DIAL', 0, 0);
 
-        ctx.fillStyle = hoveredHit === 'DIAL_NEXT' ? T.accentTeal : T.textSecondary;
+        ctx.fillStyle = hoveredHit === 'DIAL_NEXT' ? T.accentSlate : T.textSecondary;
         ctx.font = `700 ${BASE_R * 0.24}px "Segoe UI", sans-serif`;
         ctx.fillText('›', BASE_R * 0.56, 0);
       }
@@ -1137,7 +1141,6 @@
       ctx.restore();
     }
 
-    // Startup, Reboot & Shutdown Core Hex-Cell Progress Bar
     if ((appState === 'STARTUP' && rm > 0.55) || appState === 'REBOOT' || (appState === 'SHUTDOWN' && rm > 0.45)) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, rm * 1.4);
@@ -1169,7 +1172,7 @@
       ctx.clip();
       ctx.fillStyle =
         appState === 'STARTUP'
-          ? T.accentTeal
+          ? T.accentSlate
           : appState === 'REBOOT'
           ? T.accentAmber
           : T.executeFill;
@@ -1620,13 +1623,13 @@
     ctx.textBaseline = 'middle';
     ctx.fillText('ROTATE OUTER RING TO STEP PARAMETERS', 0, topY);
 
-    ctx.fillStyle = faultActive ? T.faultColor : T.accentTeal;
+    ctx.fillStyle = faultActive ? T.faultColor : T.accentSlate;
     ctx.font = `700 ${BASE_R * 0.155}px "Segoe UI", sans-serif`;
     ctx.fillText(`${SECTORS[activeSectorIdx].code} // ${activeModule.title}`, 0, topY + BASE_R * 0.34);
 
     if (activeModule.module === 'CHRONOGRAPH') {
       const monthName = MONTHS[monthOffset];
-      ctx.fillStyle = hoveredHit === 'CAL_PREV' ? T.accentTeal : T.textSecondary;
+      ctx.fillStyle = hoveredHit === 'CAL_PREV' ? T.accentSlate : T.textSecondary;
       ctx.font = `700 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
       ctx.fillText('‹', -BASE_R * 1.38, -BASE_R * 1.48);
 
@@ -1634,7 +1637,7 @@
       ctx.font = `700 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
       ctx.fillText(monthName, 0, -BASE_R * 1.48);
 
-      ctx.fillStyle = hoveredHit === 'CAL_NEXT' ? T.accentTeal : T.textSecondary;
+      ctx.fillStyle = hoveredHit === 'CAL_NEXT' ? T.accentSlate : T.textSecondary;
       ctx.fillText('›', BASE_R * 1.38, -BASE_R * 1.48);
 
       const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -1662,7 +1665,7 @@
         const isHov = hoveredHit === `CAL_DAY_${day}`;
 
         ctx.fillStyle = isSelected
-          ? T.accentTeal
+          ? T.accentSlate
           : hasDirective
           ? T.bevelOuter
           : isHov
@@ -1677,7 +1680,7 @@
         if (hasDirective) {
           ctx.beginPath();
           ctx.arc(cx, cy + cellSize * 0.32, 2.3, 0, Math.PI * 2);
-          ctx.fillStyle = isSelected ? '#FFFFFF' : T.accentTeal;
+          ctx.fillStyle = isSelected ? '#FFFFFF' : T.accentSlate;
           ctx.fill();
         }
       }
@@ -1707,12 +1710,9 @@
       ctx.textAlign = 'center';
       for (let i = 0; i < 6; i++) {
         const idx = (eventLogScroll + i) % eventLogs.length;
-        ctx.fillStyle = i === 0 ? T.accentTeal : T.textPrimary;
+        ctx.fillStyle = i === 0 ? T.textPrimary : T.textSecondary;
         ctx.fillText(eventLogs[idx], 0, startY + i * gapY);
       }
-      ctx.fillStyle = T.textSecondary;
-      ctx.font = `700 ${BASE_R * 0.125}px "Segoe UI", sans-serif`;
-      ctx.fillText('OVERFLOW BUFFER EXTENDED TO ADJACENT CELLS', 0, BASE_R * 1.65);
     } else if (activeModule.module === 'RADAR') {
       const radR = BASE_R * 1.55;
       ctx.strokeStyle = T.bevelOuter;
@@ -1725,7 +1725,7 @@
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(Math.cos(sweepAng) * radR * 0.9, Math.sin(sweepAng) * radR * 0.9);
-      ctx.strokeStyle = T.accentTeal;
+      ctx.strokeStyle = T.accentSlate;
       ctx.lineWidth = 2.4 / z;
       ctx.stroke();
 
@@ -1735,7 +1735,7 @@
         { a: 4.3, d: 0.42 }
       ].forEach(n => {
         traceFlatHex(Math.cos(n.a) * radR * n.d, Math.sin(n.a) * radR * n.d, 7);
-        ctx.fillStyle = T.accentTeal;
+        ctx.fillStyle = T.accentSlate;
         ctx.fill();
       });
     } else if (activeModule.module === 'VAULT_CIPHER') {
@@ -1764,7 +1764,7 @@
           ? 0.25 + 0.75 * Math.abs(Math.sin(t + i * 0.55) * Math.cos(t * 0.6 - i * 0.3))
           : 0.12;
         const bh = BASE_R * 1.45 * amp;
-        ctx.fillStyle = i % 3 === 0 ? T.accentTeal : T.bevelOuter;
+        ctx.fillStyle = i % 3 === 0 ? T.accentSlate : T.bevelOuter;
         ctx.fillRect(-barSpan * 0.5 + i * step + 2, -BASE_R * 0.25 - bh * 0.5, step - 4, bh);
       }
 
@@ -1803,7 +1803,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: TOP SCREEN-SPACE HUD BAR (HEX-CELL PILLS) ---
+  // --- DRAW: TOP SCREEN-SPACE HUD BAR ---
   function getTopPillsScreen() {
     const pillH = 26;
     const y = 26;
