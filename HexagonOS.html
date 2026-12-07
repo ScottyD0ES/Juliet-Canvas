@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Hexagon OS // Hex-Cell Substrate & Camera Rig</title>
+<title>Hexagon OS // Creeping Lattice & Rotor Rig</title>
 <style>
   * {
     box-sizing: border-box;
@@ -203,7 +203,7 @@
   let activeModule = null;
   let dialogueContext = null;
 
-  // Interactive module states
+  // Interactive module & contextual rotor-frame states
   const deckToggles = [
     { label: 'LATTICE HARMONIC', state: true },
     { label: 'BRIDGE SYNC', state: true },
@@ -218,6 +218,9 @@
   let vaultSeed = 'JULIET-36';
   let mediaPlaying = true;
   let eventLogScroll = 0;
+  let quickPulseBanner = '';
+  let quickPulseTimer = 0;
+
   const eventLogs = [
     '09:58:04 // TILE SUBSTRATE POPULATED',
     '09:58:11 // OPERATOR HANDSHAKE OK',
@@ -238,6 +241,12 @@
     const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
     eventLogs.unshift(`${ts} // ${msg}`);
     if (eventLogs.length > 24) eventLogs.pop();
+  }
+
+  function triggerQuickNotice(text) {
+    quickPulseBanner = text;
+    quickPulseTimer = 2.4;
+    pushLog(text);
   }
 
   // --- SPRING PHYSICS ---
@@ -261,9 +270,10 @@
     zoom: makeSpring(1, 120, 19)
   };
 
-  // --- QUEUE, TILE & MORPH SPRINGS ---
+  // --- QUEUE, CREEPING LATTICE & MORPH SPRINGS ---
   const tilePopProgress = makeSpring(0, 85, 18);     // Step 1: spaced tiles pop in
   const tileTessellation = makeSpring(0, 110, 19);   // Step 2: spaced -> flush honeycomb
+  const creepReach = makeSpring(0.55, 42, 16);       // Slow organic creep reach around rotor dial
   const powerCellAlpha = makeSpring(0, 155, 20);     // Step 3: center grey cell
   const powerCellHover = makeSpring(0, 210, 22);
   const lockUIAlpha = makeSpring(0, 165, 21);        // Lock screen UI
@@ -296,7 +306,7 @@
   let hoveredHit = null;
   let pointerScreen = { x: -9999, y: -9999, active: false };
 
-  // --- VIEWPORT & RESPONSIVE CAMERA RIG ---
+  // --- VIEWPORT & DYNAMIC CAMERA RIG ---
   let width = window.innerWidth;
   let height = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -412,6 +422,7 @@
       tilePopProgress.target = 1;
       tileTessellation.val = 0;
       tileTessellation.target = 0;
+      creepReach.target = 0.65;
       powerCellAlpha.val = 0;
       powerCellAlpha.target = 0;
       lockUIAlpha.val = 0;
@@ -437,9 +448,11 @@
     } else if (next === 'QUEUE_FIELD') {
       tilePopProgress.target = 1;
       tileTessellation.target = 1;
+      creepReach.target = 0.72;
     } else if (next === 'QUEUE_READY') {
       tilePopProgress.target = 1;
       tileTessellation.target = 1;
+      creepReach.target = 0.72;
       powerCellAlpha.target = 1;
       rotorMorph.target = 0;
       segmentDivide.target = 0;
@@ -452,6 +465,7 @@
     } else if (next === 'STARTUP') {
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
+      creepReach.target = 0.85;
       rotorMorph.val = 0;
       rotorMorph.target = 1;
       segmentDivide.val = 0;
@@ -477,6 +491,7 @@
       pushLog('AUTH // 6-NODE PHASE LOCK');
     } else if (next === 'OPERATOR_LOGIN') {
       innerDotsScale.target = 0;
+      creepReach.target = 0.92;
       stripsMorph.target = 1;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -487,6 +502,7 @@
       dialogueContext = null;
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
+      creepReach.target = 1.0;
       rotorMorph.target = 1;
       segmentDivide.target = 1;
       innerDotsScale.target = 1;
@@ -498,6 +514,7 @@
     } else if (next === 'MATRIX_VIEW') {
       activeModule = null;
       dialogueContext = null;
+      creepReach.target = 1.15;
       stripsMorph.target = 0;
       innerDotsScale.target = 0;
       moduleMorph.target = 0;
@@ -506,6 +523,7 @@
       topBarMorph.target = 1;
       pushLog('MATRIX // 6-SECTOR HONEYCOMB');
     } else if (next === 'MODULE_VIEW') {
+      creepReach.target = 1.08;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       innerDotsScale.target = 0;
@@ -513,6 +531,7 @@
       moduleMorph.target = 1;
       topBarMorph.target = 1;
     } else if (next === 'DIALOGUE') {
+      creepReach.target = 1.05;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -524,6 +543,7 @@
       dialogueContext = null;
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 1;
+      creepReach.target = 0.78;
       rotorMorph.target = 0;
       segmentDivide.target = 0;
       innerDotsScale.target = 0;
@@ -541,6 +561,7 @@
     } else if (next === 'REBOOT') {
       activeModule = null;
       dialogueContext = null;
+      creepReach.target = 0.85;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -556,6 +577,7 @@
     } else if (next === 'SHUTDOWN') {
       activeModule = null;
       dialogueContext = null;
+      creepReach.target = 0.2;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -733,12 +755,13 @@
     ctx.restore();
   }
 
-  // --- DRAW: CLEAN UNIFORM HONEYCOMB SUBSTRATE (NO DISTRACTING HIGHLIGHTED CELLS) ---
+  // --- DRAW: CELLS CREEPING INTO FRAME AROUND THE ROTOR DIAL ---
   function drawFilledTileSubstrate() {
     const popProg = tilePopProgress.val;
     if (popProg <= 0.005) return;
 
     const tess = tileTessellation.val;
+    const reach = creepReach.val;
     const z = camera.zoom.val;
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
@@ -750,6 +773,12 @@
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
     const flushTileR = BASE_R - 0.6 / z;
+    const tSec = performance.now() * 0.001;
+
+    // Anchor creep around the rotor dial center (0, 0) with a slow organic tide
+    const rotorR = BASE_R * (1 + 2.0 * rotorMorph.val);
+    const tide = 0.88 + 0.12 * Math.sin(tSec * 0.45);
+    const maxCreepDist = BASE_R * (1.8 + 5.8 * reach * tide);
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
@@ -760,17 +789,25 @@
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
+        // Distance from rotor dial perimeter so cells creep outward around the rotor
+        const distFromOrigin = Math.hypot(pos.x, pos.y);
+        const radialEdgeDist = Math.max(0, distFromOrigin - rotorR * 0.45);
+        const angleJitter = Math.sin(col * 1.7 + row * 2.3 + tSec * 0.25) * BASE_R * 0.85;
+        const creepFactor = 1 - Math.max(0, Math.min(1, (radialEdgeDist + angleJitter - maxCreepDist * 0.55) / (BASE_R * 2.6)));
+        const cellAlpha = localPop * (0.14 + 0.86 * creepFactor);
+        if (cellAlpha <= 0.025) continue;
+
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = 0.7 + 0.3 * localPop;
+        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * creepFactor);
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = localPop;
+        ctx.globalAlpha = cellAlpha;
 
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
@@ -878,6 +915,70 @@
     ctx.stroke();
     ctx.restore();
 
+    ctx.restore();
+  }
+
+  // --- IN-FRAME ROTOR DIAL BUTTONS (PRODUCED ALONGSIDE THE ROTOR WHEN NEEDED) ---
+  function getRotorFrameButtons() {
+    if (appState !== 'HUB' || rotorMorph.val < 0.8 || segmentDivide.val < 0.8) return [];
+    const outerR = BASE_R * 3;
+    const apothem = outerR * (SQRT3 * 0.5);
+    const btnW = BASE_R * 2.25;
+    const btnH = BASE_R * 0.44;
+    const y = apothem + BASE_R * 0.56;
+
+    return [
+      {
+        id: 'ROTOR_FRAME_PULSE',
+        x: -BASE_R * 1.24,
+        y,
+        w: btnW,
+        h: btnH,
+        label: faultActive ? 'CLEAR FAULT' : 'PULSE SCAN',
+        accent: true
+      },
+      {
+        id: 'ROTOR_FRAME_DIALOGUE',
+        x: BASE_R * 1.24,
+        y,
+        w: btnW,
+        h: btnH,
+        label: 'INTERLOCK',
+        accent: false
+      }
+    ];
+  }
+
+  function drawRotorFrameButtons() {
+    const btns = getRotorFrameButtons();
+    if (!btns.length) return;
+    const z = camera.zoom.val;
+    const alpha = Math.min(1, stripsMorph.val);
+    if (alpha <= 0.02) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    btns.forEach(b => {
+      const hovered = hoveredHit === b.id;
+      drawHexCellButton(b.x, b.y, b.w, b.h, {
+        fill: b.accent
+          ? hovered ? T.hexBtnHover : T.hexBtnFill
+          : hovered ? T.hexBtnMutedHover : T.hexBtnMutedFill,
+        accentCell: b.accent,
+        centerText: b.accent ? b.label : b.label,
+        textColor: b.accent ? '#FFFFFF' : T.textPrimary,
+        fontScale: 0.86,
+        z
+      });
+    });
+
+    if (quickPulseTimer > 0 && quickPulseBanner) {
+      ctx.fillStyle = T.textSecondary;
+      ctx.font = `700 ${BASE_R * 0.13}px "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(quickPulseBanner, 0, btns[0].y + BASE_R * 0.42);
+    }
     ctx.restore();
   }
 
@@ -1347,7 +1448,7 @@
     }
     const stripW = BASE_R * 5.05;
     const stripH = BASE_R * 0.56;
-    const startY = BASE_R * 3.05;
+    const startY = BASE_R * 4.05;
     const gapY = BASE_R * 0.70;
     return [
       { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: 0, y: startY, w: stripW, h: stripH, accent: true },
@@ -1428,7 +1529,7 @@
 
     const stripW = BASE_R * 5.25;
     const stripH = BASE_R * 0.56;
-    const startY = BASE_R * 3.05;
+    const startY = BASE_R * 4.05;
     const gapY = BASE_R * 0.69;
 
     return sector.items.map((item, idx) => ({
@@ -1872,6 +1973,12 @@
       return null;
     }
 
+    for (const b of getRotorFrameButtons()) {
+      if (pointInHexCellRack(w.x, w.y, b.x, b.y, b.w, b.h)) {
+        return { id: b.id };
+      }
+    }
+
     if (appState === 'OPERATOR_LOGIN' && stripsMorph.val > 0.6) {
       for (const s of getLoginStripsWorld()) {
         if (pointInHexCellRack(w.x, w.y, s.x, s.y, s.w, s.h)) {
@@ -2124,6 +2231,28 @@
       return;
     }
 
+    if (hit.id === 'ROTOR_FRAME_PULSE') {
+      if (faultActive) {
+        faultActive = false;
+        triggerQuickNotice('FAULT CLEARED BY ROTOR PULSE');
+      } else {
+        creepReach.target = 1.25;
+        triggerQuickNotice(`PULSE // ${SECTORS[activeSectorIdx].label} NOMINAL`);
+      }
+      return;
+    }
+    if (hit.id === 'ROTOR_FRAME_DIALOGUE') {
+      openConfirmDialogue(
+        `${SECTORS[activeSectorIdx].label} INTERLOCK`,
+        `VERIFY SECTOR ${SECTORS[activeSectorIdx].code} SAFETY LOCK?`,
+        () => {
+          triggerQuickNotice(`${SECTORS[activeSectorIdx].label} VERIFIED`);
+          enterState('HUB');
+        }
+      );
+      return;
+    }
+
     if (hit.id === 'DLG_CONFIRM' && dialogueContext) {
       dialogueContext.onConfirm();
       return;
@@ -2277,6 +2406,7 @@
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
     stateTimer += dt;
+    if (quickPulseTimer > 0) quickPulseTimer = Math.max(0, quickPulseTimer - dt);
 
     if (appState === 'QUEUE_TILES') {
       if (stateTimer > 0.65) enterState('QUEUE_FIELD');
@@ -2323,6 +2453,7 @@
     stepSpring(camera.zoom, dt);
     stepSpring(tilePopProgress, dt);
     stepSpring(tileTessellation, dt);
+    stepSpring(creepReach, dt);
     stepSpring(powerCellAlpha, dt);
     stepSpring(powerCellHover, dt);
     stepSpring(lockUIAlpha, dt);
@@ -2353,6 +2484,7 @@
     drawColdStartPowerCell();
     drawLockScreenTiles();
     drawRotorAndHexEnclosures();
+    drawRotorFrameButtons();
     drawMatrixHoneycombView();
     drawOperatorLoginLayer();
     drawHubMenuStrips();
