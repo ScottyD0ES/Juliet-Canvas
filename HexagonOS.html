@@ -39,11 +39,11 @@
   const THEMES = {
     LIGHT: {
       bg: '#FFFFFF',
-      tileFill: '#FAFAFC',
-      tileHoverFill: '#F2F4F7',
-      tileSeam: '#E6E9EE',
-      tileActiveFill: '#E6ECEA',
-      tileActiveStroke: '#8FA39E',
+      tileFill: '#F4F6F8',
+      tileHoverFill: '#ECEFF3',
+      tileSeam: '#E1E5EB',
+      tileActiveFill: '#E3E8EE',
+      tileActiveStroke: '#7F8A96',
       tileShadow: 'rgba(18, 22, 28, 0.09)',
       textPrimary: '#1A1D21',
       textSecondary: '#666D77',
@@ -75,11 +75,11 @@
     },
     DARK: {
       bg: '#0E1115',
-      tileFill: '#14181D',
-      tileHoverFill: '#1B2027',
-      tileSeam: '#212730',
-      tileActiveFill: '#1E252D',
-      tileActiveStroke: '#586472',
+      tileFill: '#15191F',
+      tileHoverFill: '#1C2229',
+      tileSeam: '#222832',
+      tileActiveFill: '#202730',
+      tileActiveStroke: '#667280',
       tileShadow: 'rgba(0, 0, 0, 0.48)',
       textPrimary: '#F2F5F8',
       textSecondary: '#949CA6',
@@ -748,7 +748,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: DYNAMIC WALLPAPER (ACTIVE IN ACTIVE OS STATES; SOLID GRID ON STARTUP & LOCK) ---
+  // --- DRAW: REFERENCE-STYLE HONEYCOMB WALLPAPER (ACTIVE IN ACTIVE OS STATES; SOLID GRID ON STARTUP & LOCK) ---
   function drawFilledTileSubstrate() {
     const popProg = tilePopProgress.val;
     if (popProg <= 0.005) return;
@@ -784,12 +784,18 @@
         const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
         const scalePulse = 0.7 + 0.3 * localPop;
 
-        // Subtle active wallpaper wave only in active OS states (never on startup or lock screen)
+        // Reference-inspired active wallpaper: subtle radial band & drifting highlight cells (active OS states only)
         let activeWave = 0;
+        let inBand = false;
         if (!solidGridOnly && tess > 0.85) {
-          const wave = Math.sin(tSec * 1.15 + col * 0.42 - row * 0.34 + h * 6.2831);
-          if (wave > 0.78) {
-            activeWave = (wave - 0.78) / 0.22;
+          const distFromCenter = Math.hypot(pos.x - camera.x.val, pos.y - camera.y.val);
+          const bandCenter = BASE_R * (3.65 + 0.45 * Math.sin(tSec * 0.55));
+          const bandProximity = 1 - Math.min(1, Math.abs(distFromCenter - bandCenter) / (BASE_R * 2.1));
+          const wave = Math.sin(tSec * 0.95 + col * 0.48 - row * 0.38 + h * 6.2831);
+          const cellSignal = wave * 0.65 + bandProximity * 0.55;
+          if (cellSignal > 0.66) {
+            activeWave = Math.min(1, (cellSignal - 0.66) / 0.34);
+            inBand = bandProximity > 0.32 && h > 0.52;
           }
         }
 
@@ -806,8 +812,12 @@
           : T.tileFill;
         ctx.fill();
 
-        ctx.lineWidth = (activeWave > 0.05 ? 1.35 : 1.15 - 0.3 * tess) / z;
-        ctx.strokeStyle = activeWave > 0.05 ? T.tileActiveStroke : T.tileSeam;
+        ctx.lineWidth = (inBand ? 1.55 : activeWave > 0.05 ? 1.3 : 1.2 / z);
+        ctx.strokeStyle = inBand
+          ? T.tileActiveStroke
+          : activeWave > 0.05
+          ? T.tileActiveStroke
+          : T.tileSeam;
         ctx.stroke();
 
         ctx.restore();
@@ -856,7 +866,6 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 1.75);
 
-    // Subtle recessed lock socket at center (0, 0)
     traceFlatHex(0, 0, BASE_R * 0.96);
     ctx.fillStyle = themeMode === 'LIGHT' ? '#EAECEF' : '#12161B';
     ctx.fill();
@@ -864,7 +873,6 @@
     ctx.strokeStyle = T.tileSeam;
     ctx.stroke();
 
-    // Beveled lock emblem centered in socket
     const lockOuterR = BASE_R * 0.74;
     const lockMidR = BASE_R * 0.56;
     const lockInnerR = BASE_R * 0.42;
@@ -881,7 +889,6 @@
     ctx.fillStyle = T.tileFill;
     ctx.fill();
 
-    // Compact padlock icon inside lock hex
     ctx.strokeStyle = T.textSecondary;
     ctx.lineWidth = 1.8 / z;
     ctx.beginPath();
@@ -891,7 +898,6 @@
     ctx.fillStyle = T.textSecondary;
     ctx.fillRect(-BASE_R * 0.12, -BASE_R * 0.05, BASE_R * 0.24, BASE_R * 0.18);
 
-    // Elevated grey key tile at (0, +3) — drag into center socket to unlock
     const hovered = hoveredHit === 'LOCK_KEY';
     const sc = 1 + keyTile.lift.val * 0.09 + (hovered && !keyTile.dragging ? 0.025 : 0);
 
