@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Hexagon OS // Creeping Lattice & Rotor Rig</title>
+<title>Hexagon OS // Lattice & Rotor Rig</title>
 <style>
   * {
     box-sizing: border-box;
@@ -199,7 +199,7 @@
   let operatorProfile = { id: 'OP-01 // LVL-04', name: 'SCOTT // ADMIN' };
   let faultActive = false;
 
-  let activeSectorIdx = 3; // TOOLS starts at bottom detent
+  let activeSectorIdx = 3;
   let activeModule = null;
   let dialogueContext = null;
 
@@ -270,21 +270,21 @@
   };
 
   // --- QUEUE, APERTURE CLEARING & MORPH SPRINGS ---
-  const tilePopProgress = makeSpring(0, 85, 18);     // Step 1: spaced tiles pop in
-  const tileTessellation = makeSpring(0, 110, 19);   // Step 2: spaced -> flush honeycomb
-  const oilParting = makeSpring(0, 95, 17);          // 0 = centered surround, 1 = clean aperture around dial
-  const powerCellAlpha = makeSpring(0, 155, 20);     // Step 3: center grey cell
+  const tilePopProgress = makeSpring(0, 85, 18);
+  const tileTessellation = makeSpring(0, 110, 19);
+  const apertureOpen = makeSpring(0, 95, 17);
+  const powerCellAlpha = makeSpring(0, 155, 20);
   const powerCellHover = makeSpring(0, 210, 22);
-  const lockUIAlpha = makeSpring(0, 165, 21);        // Lock screen UI
-  const rotorMorph = makeSpring(0, 130, 19);         // 0 = 1.0x cell, 1 = 3.0x rotor ring
-  const segmentDivide = makeSpring(0, 150, 20);      // 0 = solid ring, 1 = 6 segments
+  const lockUIAlpha = makeSpring(0, 165, 21);
+  const rotorMorph = makeSpring(0, 130, 19);
+  const segmentDivide = makeSpring(0, 150, 20);
   const rotorAngle = makeSpring(0, 145, 19);
   const innerDotsAngle = makeSpring(0, 145, 19);
   const innerDotsScale = makeSpring(0, 150, 20);
   const stripsMorph = makeSpring(0, 155, 20);
-  const matrixMorph = makeSpring(0, 135, 19);        // 0 = dial, 1 = 6-hexagon honeycomb matrix
-  const moduleMorph = makeSpring(0, 135, 19);        // 0 = dial, 1 = primary segmented hex content
-  const splitMorph = makeSpring(0, 145, 20);         // 0 = closed hex, 1 = split hex safety interlock
+  const matrixMorph = makeSpring(0, 135, 19);
+  const moduleMorph = makeSpring(0, 135, 19);
+  const splitMorph = makeSpring(0, 145, 20);
   const topBarMorph = makeSpring(0, 155, 20);
   const statusBarProgress = makeSpring(0, 100, 18);
 
@@ -340,7 +340,8 @@
       appState === 'STARTUP' ||
       appState === 'AUTH_SPIN' ||
       appState === 'REBOOT' ||
-      appState === 'SHUTDOWN'
+      appState === 'SHUTDOWN' ||
+      appState === 'OFFLINE'
     ) {
       tx = 0;
       ty = 0;
@@ -431,7 +432,7 @@
       tilePopProgress.target = 1;
       tileTessellation.val = 0;
       tileTessellation.target = 0;
-      oilParting.target = 0;
+      apertureOpen.target = 0;
       powerCellAlpha.val = 0;
       powerCellAlpha.target = 0;
       lockUIAlpha.val = 0;
@@ -457,11 +458,11 @@
     } else if (next === 'QUEUE_FIELD') {
       tilePopProgress.target = 1;
       tileTessellation.target = 1;
-      oilParting.target = 0;
+      apertureOpen.target = 0;
     } else if (next === 'QUEUE_READY') {
       tilePopProgress.target = 1;
       tileTessellation.target = 1;
-      oilParting.target = 0;
+      apertureOpen.target = 0;
       powerCellAlpha.target = 1;
       rotorMorph.target = 0;
       segmentDivide.target = 0;
@@ -474,7 +475,7 @@
     } else if (next === 'STARTUP') {
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
-      oilParting.target = 1;
+      apertureOpen.target = 1;
       rotorMorph.val = 0;
       rotorMorph.target = 1;
       segmentDivide.val = 0;
@@ -494,13 +495,13 @@
       statusBarProgress.target = 1;
       pushLog('COLD STARTUP // RING EXPANSION');
     } else if (next === 'AUTH_SPIN') {
-      oilParting.target = 1;
+      apertureOpen.target = 1;
       innerDotsScale.target = 1;
       innerDotsAngle.val = 0;
       innerDotsAngle.target = Math.PI * 4;
       pushLog('AUTH // 6-NODE PHASE LOCK');
     } else if (next === 'OPERATOR_LOGIN') {
-      oilParting.target = 1;
+      apertureOpen.target = 1;
       innerDotsScale.target = 0;
       stripsMorph.target = 1;
       matrixMorph.target = 0;
@@ -512,7 +513,7 @@
       dialogueContext = null;
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
-      oilParting.target = 1;
+      apertureOpen.target = 1;
       rotorMorph.target = 1;
       segmentDivide.target = 1;
       innerDotsScale.target = 1;
@@ -524,7 +525,7 @@
     } else if (next === 'MATRIX_VIEW') {
       activeModule = null;
       dialogueContext = null;
-      oilParting.target = 1.25;
+      apertureOpen.target = 1.25;
       stripsMorph.target = 0;
       innerDotsScale.target = 0;
       moduleMorph.target = 0;
@@ -533,7 +534,7 @@
       topBarMorph.target = 1;
       pushLog('MATRIX // 6-SECTOR HONEYCOMB');
     } else if (next === 'MODULE_VIEW') {
-      oilParting.target = 1.15;
+      apertureOpen.target = 1.15;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       innerDotsScale.target = 0;
@@ -541,7 +542,7 @@
       moduleMorph.target = 1;
       topBarMorph.target = 1;
     } else if (next === 'DIALOGUE') {
-      oilParting.target = 1.15;
+      apertureOpen.target = 1.15;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -553,7 +554,7 @@
       dialogueContext = null;
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 1;
-      oilParting.target = 0;
+      apertureOpen.target = 0;
       rotorMorph.target = 0;
       segmentDivide.target = 0;
       innerDotsScale.target = 0;
@@ -571,7 +572,7 @@
     } else if (next === 'REBOOT') {
       activeModule = null;
       dialogueContext = null;
-      oilParting.target = 0.7;
+      apertureOpen.target = 0.7;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -587,7 +588,8 @@
     } else if (next === 'SHUTDOWN') {
       activeModule = null;
       dialogueContext = null;
-      oilParting.target = 0;
+      powerCellAlpha.target = 0;
+      apertureOpen.target = 0;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
@@ -595,9 +597,30 @@
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
       segmentDivide.target = 0;
+      rotorMorph.target = 0;
+      tileTessellation.target = 0;
+      tilePopProgress.target = 0;
       statusBarProgress.val = 1;
       statusBarProgress.target = 0;
-      pushLog('POWER SHUTDOWN // REVERSING QUEUE');
+      pushLog('POWER SHUTDOWN // COLLAPSING LATTICE');
+    } else if (next === 'OFFLINE') {
+      activeModule = null;
+      dialogueContext = null;
+      powerCellAlpha.target = 0;
+      lockUIAlpha.target = 0;
+      apertureOpen.target = 0;
+      stripsMorph.target = 0;
+      matrixMorph.target = 0;
+      moduleMorph.target = 0;
+      splitMorph.target = 0;
+      innerDotsScale.target = 0;
+      topBarMorph.target = 0;
+      segmentDivide.target = 0;
+      rotorMorph.target = 0;
+      tileTessellation.target = 0;
+      tilePopProgress.target = 0;
+      statusBarProgress.target = 0;
+      pushLog('SYSTEM OFFLINE // TAP SCREEN TO WAKE');
     }
 
     updateCameraTargets(false);
@@ -765,13 +788,13 @@
     ctx.restore();
   }
 
-  // --- DRAW: UNIFORM HONEYCOMB LATTICE WITH CLEAN APERTURE REMOVAL (NO BUNCHING/OVERLAP) ---
+  // --- DRAW: CLEAN HONEYCOMB LATTICE WITH APERTURE REMOVAL ---
   function drawFilledTileSubstrate() {
     const popProg = tilePopProgress.val;
     if (popProg <= 0.005) return;
 
     const tess = tileTessellation.val;
-    const part = oilParting.val;
+    const ap = apertureOpen.val;
     const z = camera.zoom.val;
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
@@ -783,14 +806,13 @@
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
     const flushTileR = BASE_R - 0.6 / z;
-    const tSec = performance.now() * 0.001;
 
     const dialPresent = hasActiveDial();
     const dialOuterR = BASE_R * (1 + 2.0 * rotorMorph.val);
     const holeRadius = dialPresent
-      ? dialOuterR + BASE_R * (0.65 + 0.95 * part)
+      ? dialOuterR + BASE_R * (0.48 + 0.52 * Math.max(0, Math.min(1.25, ap)))
       : 0;
-    const fadeBand = BASE_R * 0.75;
+    const rimBand = BASE_R * 0.55;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
@@ -801,35 +823,29 @@
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
-        const dist = Math.hypot(pos.x, pos.y);
-        let aperturePresence = 1;
-
-        if (dialPresent && part > 0.001) {
-          const organicRipple = 1 + 0.07 * Math.sin(col * 1.4 + row * 2.1 + tSec * 0.6);
-          const targetHole = holeRadius * organicRipple;
-
-          // Remove cells inside the aperture instead of displacing/overlapping them
-          if (dist < targetHole) continue;
-
-          if (dist < targetHole + fadeBand) {
-            const t = (dist - targetHole) / fadeBand;
-            aperturePresence = t * t * (3 - 2 * t);
+        let apertureFactor = 1;
+        if (dialPresent && ap > 0.005) {
+          const dist = Math.hypot(pos.x, pos.y);
+          if (dist < holeRadius) continue;
+          if (dist < holeRadius + rimBand) {
+            const t = (dist - holeRadius) / rimBand;
+            apertureFactor = t * t * (3 - 2 * t);
           }
         }
 
-        if (aperturePresence <= 0.015) continue;
+        if (apertureFactor <= 0.015) continue;
 
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.72 + 0.28 * localPop) * (0.86 + 0.14 * aperturePresence);
+        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor);
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = localPop * aperturePresence;
+        ctx.globalAlpha = localPop * apertureFactor;
 
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
@@ -2121,6 +2137,13 @@
   canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
     pointerScreen = { x: e.clientX, y: e.clientY, active: true };
+
+    if (appState === 'OFFLINE') {
+      faultActive = false;
+      enterState('QUEUE_TILES');
+      return;
+    }
+
     const hit = hitTest(e.clientX, e.clientY);
     const w = screenToWorld(e.clientX, e.clientY);
 
@@ -2184,7 +2207,7 @@
     const hit = hitTest(e.clientX, e.clientY);
     hoveredHit = hit ? hit.id : null;
     powerCellHover.target = hoveredHit === 'COLD_START_CELL' ? 1 : 0;
-    canvas.style.cursor = hit ? 'pointer' : 'default';
+    canvas.style.cursor = appState === 'OFFLINE' || hit ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerup', e => {
@@ -2258,7 +2281,7 @@
         faultActive = false;
         triggerQuickNotice('FAULT CLEARED BY ROTOR PULSE');
       } else {
-        oilParting.target = 1.25;
+        apertureOpen.target = 1.25;
         triggerQuickNotice(`PULSE // ${SECTORS[activeSectorIdx].label} NOMINAL`);
       }
       return;
@@ -2459,12 +2482,11 @@
     }
 
     if (appState === 'SHUTDOWN') {
-      if (stateTimer > 0.32) rotorMorph.target = 0;
-      if (stateTimer > 0.72) tileTessellation.target = 0;
-      if (stateTimer > 1.05) tilePopProgress.target = 0;
+      if (stateTimer > 0.25) rotorMorph.target = 0;
+      if (stateTimer > 0.60) tileTessellation.target = 0;
+      if (stateTimer > 0.90) tilePopProgress.target = 0;
       if (stateTimer > 1.75) {
-        faultActive = false;
-        enterState('QUEUE_TILES');
+        enterState('OFFLINE');
       }
     }
 
@@ -2475,7 +2497,7 @@
     stepSpring(camera.zoom, dt);
     stepSpring(tilePopProgress, dt);
     stepSpring(tileTessellation, dt);
-    stepSpring(oilParting, dt);
+    stepSpring(apertureOpen, dt);
     stepSpring(powerCellAlpha, dt);
     stepSpring(powerCellHover, dt);
     stepSpring(lockUIAlpha, dt);
