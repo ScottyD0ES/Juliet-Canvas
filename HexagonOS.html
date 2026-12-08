@@ -252,6 +252,17 @@
     pushLog(text);
   }
 
+  // --- STEP PROGRESSION EASING ---
+  function easeStepOut(t) {
+    const c = Math.max(0, Math.min(1, t));
+    return 1 - Math.pow(1 - c, 3);
+  }
+
+  function easeStepInOut(t) {
+    const c = Math.max(0, Math.min(1, t));
+    return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+  }
+
   // --- SPRING PHYSICS ---
   function makeSpring(val, stiffness = 145, damping = 20) {
     return { val, target: val, vel: 0, stiffness, damping };
@@ -273,7 +284,7 @@
     zoom: makeSpring(1, 120, 19)
   };
 
-  // --- QUEUE, APERTURE CLEARING, SHUTDOWN & MORPH SPRINGS ---
+  // --- QUEUE, APERTURE CLEARING & MORPH SPRINGS ---
   const tilePopProgress = makeSpring(0, 85, 18);
   const tileTessellation = makeSpring(0, 110, 19);
   const apertureOpen = makeSpring(0, 95, 17);
@@ -292,13 +303,17 @@
   const topBarMorph = makeSpring(0, 155, 20);
   const statusBarProgress = makeSpring(0, 100, 18);
 
-  // Shutdown sequence springs:
-  // 1) coreShrink: 1 -> 0 as main dial/node shrinks into a single filled cell
-  // 2) bgRipple: 0 -> 1 as background cells expand and shrink
-  // 3) finalNodeScale: 1 -> 0 as the single shaded node cell swiftly shrinks into nothing
-  const shutdownCoreShrink = makeSpring(1, 170, 21);
-  const shutdownBgRipple = makeSpring(0, 150, 19);
-  const shutdownFinalNodeScale = makeSpring(1, 280, 22);
+  // Explicit 3-stage shutdown progression (0..1 per stage)
+  // Stage 1 (0.00 -> 0.42): Rotor shrinks & minimizes into the center cell
+  // Stage 2 (0.42 -> 0.80): Background cells disappear
+  // Stage 3 (0.80 -> 1.15): Filled cell shrinks out to nothing, leaving blank screen
+  let shutdownStage1 = 0;
+  let shutdownStage2 = 0;
+  let shutdownStage3 = 0;
+  let shutdownStartRotorMorph = 1;
+  let shutdownStartModuleMorph = 0;
+  let shutdownStartSplitMorph = 0;
+  let shutdownStartMatrixMorph = 0;
 
   const keyHome = axialToWorld(0, 3);
   const keyTile = {
@@ -441,13 +456,9 @@
     stateTimer = 0;
 
     if (next === 'QUEUE_TILES') {
-      shutdownCoreShrink.val = 1;
-      shutdownCoreShrink.target = 1;
-      shutdownBgRipple.val = 0;
-      shutdownBgRipple.target = 0;
-      shutdownFinalNodeScale.val = 1;
-      shutdownFinalNodeScale.target = 1;
-
+      shutdownStage1 = 0;
+      shutdownStage2 = 0;
+      shutdownStage3 = 0;
       tilePopProgress.val = 0;
       tilePopProgress.target = 1;
       tileTessellation.val = 0;
@@ -616,17 +627,26 @@
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
       segmentDivide.target = 0;
-      apertureOpen.target = 0;
-      tilePopProgress.target = 1;
-      tileTessellation.target = 1;
 
-      shutdownCoreShrink.val = 1;
-      shutdownCoreShrink.target = 0;
-      shutdownBgRipple.val = 0;
-      shutdownBgRipple.target = 0;
-      shutdownFinalNodeScale.val = 1;
-      shutdownFinalNodeScale.target = 1;
-      pushLog('POWER SHUTDOWN // MINIMIZING TO CELL');
+      shutdownStage1 = 0;
+      shutdownStage2 = 0;
+      shutdownStage3 = 0;
+      shutdownStartRotorMorph = Math.max(0.2, rotorMorph.val);
+      shutdownStartModuleMorph = moduleMorph.val;
+      shutdownStartSplitMorph = splitMorph.val;
+      shutdownStartMatrixMorph = matrixMorph.val;
+
+      // Freeze secondary morph springs so shutdown drives deterministic step progression
+      rotorMorph.val = shutdownStartRotorMorph;
+      rotorMorph.target = shutdownStartRotorMorph;
+      moduleMorph.val = shutdownStartModuleMorph;
+      moduleMorph.target = shutdownStartModuleMorph;
+      splitMorph.val = shutdownStartSplitMorph;
+      splitMorph.target = shutdownStartSplitMorph;
+      matrixMorph.val = shutdownStartMatrixMorph;
+      matrixMorph.target = shutdownStartMatrixMorph;
+
+      pushLog('POWER SHUTDOWN // STEP 1: ROTOR TO CELL');
     } else if (next === 'OFFLINE') {
       activeModule = null;
       dialogueContext = null;
@@ -644,12 +664,9 @@
       tileTessellation.target = 0;
       tilePopProgress.target = 0;
       statusBarProgress.target = 0;
-      shutdownCoreShrink.val = 0;
-      shutdownCoreShrink.target = 0;
-      shutdownBgRipple.val = 0;
-      shutdownBgRipple.target = 0;
-      shutdownFinalNodeScale.val = 0;
-      shutdownFinalNodeScale.target = 0;
+      shutdownStage1 = 1;
+      shutdownStage2 = 1;
+      shutdownStage3 = 1;
       pushLog('SYSTEM OFFLINE // TAP SCREEN TO WAKE');
     }
 
@@ -818,17 +835,14 @@
     ctx.restore();
   }
 
-  // --- DRAW: CLEAN HONEYCOMB LATTICE WITH APERTURE REMOVAL & SHUTDOWN WAVE ---
+  // --- DRAW: HONEYCOMB LATTICE & STEP SHUTDOWN ---
   function drawFilledTileSubstrate() {
+    const isShuttingDown = appState === 'SHUTDOWN';
     const popProg = tilePopProgress.val;
-    if (popProg <= 0.005) return;
+    if (!isShuttingDown && popProg <= 0.005) return;
 
     const tess = tileTessellation.val;
     const ap = apertureOpen.val;
-    const isShuttingDown = appState === 'SHUTDOWN';
-    const ripple = isShuttingDown ? shutdownBgRipple.val : 0;
-    const finalNodeScale = isShuttingDown ? shutdownFinalNodeScale.val : 1;
-
     const z = camera.zoom.val;
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
@@ -848,18 +862,44 @@
       : 0;
     const rimBand = BASE_R * 0.55;
 
+    const bgVis = isShuttingDown ? Math.max(0, 1 - easeStepInOut(shutdownStage2)) : 1;
+    const cellShrink = isShuttingDown ? Math.max(0, 1 - easeStepInOut(shutdownStage3)) : 1;
+
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
         const isCenterCell = col === 0 && row === 0;
         const pos = axialToWorld(col, row);
         const h = tileHash(col, row);
 
+        if (isCenterCell && isShuttingDown) {
+          // Stage 1: rotor minimizes into the filled center cell
+          // Stage 2: background disappears while center cell stays filled
+          // Stage 3: filled center cell shrinks out to nothing
+          const s1 = easeStepInOut(shutdownStage1);
+          const cellR = flushTileR * (0.72 + 0.28 * s1) * cellShrink;
+          if (cellR <= 0.3) continue;
+
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.globalAlpha = Math.min(1, cellShrink * 1.4);
+          traceFlatHex(0, 0, cellR);
+          ctx.fillStyle = s1 > 0.78 ? T.bevelReturnOuter : T.keyFill;
+          ctx.fill();
+          ctx.lineWidth = 1.2 / z;
+          ctx.strokeStyle = s1 > 0.78 ? T.bevelReturnInner : T.tileSeam;
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
+
+        if (isShuttingDown && bgVis <= 0.01) continue;
+
         const threshold = h * 0.68;
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
         let apertureFactor = 1;
-        if (!isCenterCell && dialPresent && ap > 0.005) {
+        if (!isShuttingDown && dialPresent && ap > 0.005) {
           const dist = Math.hypot(pos.x, pos.y);
           if (dist < holeRadius) continue;
           if (dist < holeRadius + rimBand) {
@@ -868,47 +908,26 @@
           }
         }
 
-        if (!isCenterCell && apertureFactor <= 0.015) continue;
+        if (apertureFactor <= 0.015) continue;
 
         const spacedFactor = 0.76 + 0.24 * tess;
-        let tileR = flushTileR * spacedFactor;
-
-        if (isCenterCell && isShuttingDown) {
-          // Center cell becomes the shaded node cell and shrinks into nothing at the end
-          tileR = flushTileR * Math.max(0.001, finalNodeScale);
-          if (finalNodeScale <= 0.005) continue;
-        } else if (isShuttingDown && ripple > 0) {
-          // Background cells expand outward and shrink down into nothing
-          const dist = Math.hypot(pos.x, pos.y);
-          const phase = Math.max(0, Math.min(1, ripple * 1.35 - dist * 0.0014 - h * 0.2));
-          const wave = Math.sin(phase * Math.PI);
-          const expandFactor = 1 + wave * 0.28;
-          const shrinkFactor = Math.max(0, 1 - Math.pow(phase, 1.4));
-          tileR = flushTileR * spacedFactor * expandFactor * shrinkFactor;
-          if (tileR <= 0.35) continue;
-        }
+        const tileR = flushTileR * spacedFactor;
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = !isShuttingDown && tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor);
+        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor) * (isShuttingDown ? (0.4 + 0.6 * bgVis) : 1);
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = isCenterCell && isShuttingDown
-          ? Math.min(1, finalNodeScale * 1.4)
-          : localPop * apertureFactor;
+        ctx.globalAlpha = localPop * apertureFactor * bgVis;
 
         traceFlatHex(0, 0, tileR);
-        if (isCenterCell && isShuttingDown) {
-          ctx.fillStyle = T.bevelReturnOuter;
-        } else {
-          ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
-        }
+        ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
         ctx.fill();
 
         ctx.lineWidth = 1.2 / z;
-        ctx.strokeStyle = isCenterCell && isShuttingDown ? T.bevelReturnInner : T.tileSeam;
+        ctx.strokeStyle = T.tileSeam;
         ctx.stroke();
 
         ctx.restore();
@@ -1082,25 +1101,31 @@
   }
 
   function drawRotorAndHexEnclosures() {
-    const rm = rotorMorph.val;
+    const isShuttingDown = appState === 'SHUTDOWN';
+    const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
+
+    // Hide rotor enclosure once stage 1 completes and stage 2+ takes over the center cell
+    if (isShuttingDown && s1 >= 0.99) return;
+
+    const rm = isShuttingDown
+      ? shutdownStartRotorMorph * (1 - s1) + 0.08 * s1
+      : rotorMorph.val;
     if (rm <= 0.01) return;
 
-    const isShuttingDown = appState === 'SHUTDOWN';
-    const coreScale = isShuttingDown ? Math.max(0.05, shutdownCoreShrink.val) : 1;
-    if (coreScale <= 0.06) return;
-
     const z = camera.zoom.val;
-    const div = segmentDivide.val;
-    const modM = moduleMorph.val;
-    const splM = splitMorph.val;
-    const matM = matrixMorph.val;
+    const div = isShuttingDown ? segmentDivide.val * (1 - s1) : segmentDivide.val;
+    const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
+    const splM = isShuttingDown ? shutdownStartSplitMorph * (1 - s1) : splitMorph.val;
+    const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
 
-    const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * Math.min(1, coreScale * 1.3);
+    const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * (1 - s1 * 0.85);
     if (centralAlpha <= 0.01) return;
 
     const targetModR = getModuleHexRadius();
     const baseOuterR = BASE_R * (1 + 2.0 * rm);
-    const outerR = (baseOuterR + (targetModR - baseOuterR) * Math.max(modM, splM * 0.45)) * coreScale;
+    const minCellR = BASE_R * 0.82;
+    const rawOuterR = baseOuterR + (targetModR - baseOuterR) * Math.max(modM, splM * 0.45);
+    const outerR = isShuttingDown ? rawOuterR * (1 - s1) + minCellR * s1 : rawOuterR;
 
     const baseBandRatio = 1.0 - 0.805 * rm;
     const bandRatio = baseBandRatio * (1 - modM * 0.42) * (1 - splM * 0.25);
@@ -1109,9 +1134,9 @@
     const innerR = outerR - bandW;
     const seamW = (2.6 * div) / z;
 
-    const splitOffset = splM * (BASE_R * 1.38) * coreScale;
+    const splitOffset = splM * (BASE_R * 1.38) * (1 - s1);
     const showLabels = appState === 'HUB' && modM < 0.25 && splM < 0.25 && matM < 0.25 && !isShuttingDown;
-    const isReturnEdgeActive = appState === 'MODULE_VIEW' && modM > 0.75;
+    const isReturnEdgeActive = appState === 'MODULE_VIEW' && modM > 0.75 && !isShuttingDown;
 
     ctx.save();
     ctx.globalAlpha = centralAlpha;
@@ -1172,7 +1197,7 @@
       const isTopHalf = i === 5 || i === 0 || i === 1;
       const capShiftY = splM > 0.01 ? (isTopHalf ? -splitOffset : splitOffset) : 0;
 
-      const divideGap = div * (BASE_R * 0.022) * (1 - splM * 0.6) * coreScale;
+      const divideGap = div * (BASE_R * 0.022) * (1 - splM * 0.6) * (1 - s1);
       const ox = Math.cos(midAng) * divideGap;
       const oy = Math.sin(midAng) * divideGap + capShiftY;
 
@@ -1268,9 +1293,9 @@
       ctx.fill();
     }
 
-    const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM) * coreScale;
+    const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM) * (1 - s1);
     if (dm > 0.02) {
-      const dotRingR = BASE_R * 1.18 * coreScale;
+      const dotRingR = BASE_R * 1.18 * (1 - s1 * 0.5);
       const dotR = BASE_R * 0.145 * dm;
 
       ctx.save();
@@ -1305,7 +1330,7 @@
       ctx.restore();
     }
 
-    if (((appState === 'STARTUP' && rm > 0.55) || appState === 'REBOOT') && coreScale > 0.4) {
+    if (((appState === 'STARTUP' && rm > 0.55) || appState === 'REBOOT') && !isShuttingDown) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, rm * 1.4);
       ctx.fillStyle = T.textPrimary;
@@ -2502,16 +2527,14 @@
     }
 
     if (appState === 'SHUTDOWN') {
-      // 1) Main dial/node minimizes into the center cell
-      if (stateTimer > 0.34) {
-        rotorMorph.target = 0;
-        shutdownBgRipple.target = 1;
-      }
-      // 2) Swiftly shrink the shaded center node cell into nothing
-      if (stateTimer > 0.86) {
-        shutdownFinalNodeScale.target = 0;
-      }
-      if (stateTimer > 1.25) {
+      // Step 1 (0.00s - 0.42s): Rotor shrinks & minimizes into the center cell
+      shutdownStage1 = Math.min(1, stateTimer / 0.42);
+      // Step 2 (0.42s - 0.80s): Background disappears
+      shutdownStage2 = Math.max(0, Math.min(1, (stateTimer - 0.42) / 0.38));
+      // Step 3 (0.80s - 1.15s): Filled cell shrinks out to nothing, leaving blank screen
+      shutdownStage3 = Math.max(0, Math.min(1, (stateTimer - 0.80) / 0.35));
+
+      if (stateTimer >= 1.15) {
         enterState('OFFLINE');
       }
     }
@@ -2527,20 +2550,19 @@
     stepSpring(powerCellAlpha, dt);
     stepSpring(powerCellHover, dt);
     stepSpring(lockUIAlpha, dt);
-    stepSpring(rotorMorph, dt);
+    if (appState !== 'SHUTDOWN') {
+      stepSpring(rotorMorph, dt);
+      stepSpring(moduleMorph, dt);
+      stepSpring(splitMorph, dt);
+      stepSpring(matrixMorph, dt);
+    }
     stepSpring(segmentDivide, dt);
     stepSpring(rotorAngle, dt);
     stepSpring(innerDotsAngle, dt);
     stepSpring(innerDotsScale, dt);
     stepSpring(stripsMorph, dt);
-    stepSpring(matrixMorph, dt);
-    stepSpring(moduleMorph, dt);
-    stepSpring(splitMorph, dt);
     stepSpring(topBarMorph, dt);
     stepSpring(statusBarProgress, dt);
-    stepSpring(shutdownCoreShrink, dt);
-    stepSpring(shutdownBgRipple, dt);
-    stepSpring(shutdownFinalNodeScale, dt);
     stepSpring(keyTile.x, dt);
     stepSpring(keyTile.y, dt);
     stepSpring(keyTile.lift, dt);
