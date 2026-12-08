@@ -253,11 +253,6 @@
   }
 
   // --- STEP PROGRESSION EASING ---
-  function easeStepOut(t) {
-    const c = Math.max(0, Math.min(1, t));
-    return 1 - Math.pow(1 - c, 3);
-  }
-
   function easeStepInOut(t) {
     const c = Math.max(0, Math.min(1, t));
     return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
@@ -275,6 +270,11 @@
       s.val = s.target;
       s.vel = 0;
     }
+  }
+  function snapSpring(s, v) {
+    s.val = v;
+    s.target = v;
+    s.vel = 0;
   }
 
   // --- CAMERA RIG ---
@@ -425,9 +425,9 @@
     camera.zoom.target = tz;
 
     if (immediate) {
-      camera.x.val = tx;
-      camera.y.val = ty;
-      camera.zoom.val = tz;
+      snapSpring(camera.x, tx);
+      snapSpring(camera.y, ty);
+      snapSpring(camera.zoom, tz);
     }
   }
 
@@ -459,33 +459,23 @@
       shutdownStage1 = 0;
       shutdownStage2 = 0;
       shutdownStage3 = 0;
-      tilePopProgress.val = 0;
+      snapSpring(tilePopProgress, 0);
       tilePopProgress.target = 1;
-      tileTessellation.val = 0;
-      tileTessellation.target = 0;
+      snapSpring(tileTessellation, 0);
       apertureOpen.target = 0;
-      powerCellAlpha.val = 0;
-      powerCellAlpha.target = 0;
-      lockUIAlpha.val = 0;
-      lockUIAlpha.target = 0;
-      rotorMorph.val = 0;
-      rotorMorph.target = 0;
-      segmentDivide.val = 0;
-      segmentDivide.target = 0;
-      innerDotsScale.val = 0;
-      innerDotsScale.target = 0;
-      stripsMorph.val = 0;
-      stripsMorph.target = 0;
-      matrixMorph.val = 0;
-      matrixMorph.target = 0;
-      moduleMorph.val = 0;
-      moduleMorph.target = 0;
-      splitMorph.val = 0;
-      splitMorph.target = 0;
-      topBarMorph.val = 0;
-      topBarMorph.target = 0;
-      statusBarProgress.val = 0;
-      statusBarProgress.target = 0;
+      snapSpring(powerCellAlpha, 0);
+      snapSpring(lockUIAlpha, 0);
+      snapSpring(rotorMorph, 0);
+      snapSpring(segmentDivide, 0);
+      snapSpring(innerDotsScale, 0);
+      snapSpring(stripsMorph, 0);
+      snapSpring(matrixMorph, 0);
+      snapSpring(moduleMorph, 0);
+      snapSpring(splitMorph, 0);
+      snapSpring(topBarMorph, 0);
+      snapSpring(statusBarProgress, 0);
+      updateCameraTargets(true);
+      return;
     } else if (next === 'QUEUE_FIELD') {
       tilePopProgress.target = 1;
       tileTessellation.target = 1;
@@ -507,28 +497,25 @@
       powerCellAlpha.target = 0;
       lockUIAlpha.target = 0;
       apertureOpen.target = 1;
-      rotorMorph.val = 0;
+      snapSpring(rotorMorph, 0);
       rotorMorph.target = 1;
-      segmentDivide.val = 0;
-      segmentDivide.target = 0;
+      snapSpring(segmentDivide, 0);
       innerDotsScale.target = 0;
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
       splitMorph.target = 0;
       topBarMorph.target = 1;
-      rotorAngle.val = 0;
-      rotorAngle.target = 0;
-      innerDotsAngle.val = 0;
-      innerDotsAngle.target = 0;
+      snapSpring(rotorAngle, 0);
+      snapSpring(innerDotsAngle, 0);
       activeSectorIdx = 3;
-      statusBarProgress.val = 0;
+      snapSpring(statusBarProgress, 0);
       statusBarProgress.target = 1;
       pushLog('COLD STARTUP // RING EXPANSION');
     } else if (next === 'AUTH_SPIN') {
       apertureOpen.target = 1;
       innerDotsScale.target = 1;
-      innerDotsAngle.val = 0;
+      snapSpring(innerDotsAngle, 0);
       innerDotsAngle.target = Math.PI * 4;
       pushLog('AUTH // 6-NODE PHASE LOCK');
     } else if (next === 'OPERATOR_LOGIN') {
@@ -594,10 +581,8 @@
       moduleMorph.target = 0;
       splitMorph.target = 0;
       topBarMorph.target = 0;
-      keyTile.x.val = keyHome.x;
-      keyTile.y.val = keyHome.y;
-      keyTile.x.target = keyHome.x;
-      keyTile.y.target = keyHome.y;
+      snapSpring(keyTile.x, keyHome.x);
+      snapSpring(keyTile.y, keyHome.y);
       keyTile.lift.target = 0;
       pushLog('TERMINAL LOCKED // STANDBY');
     } else if (next === 'REBOOT') {
@@ -613,7 +598,7 @@
       rotorMorph.target = 0.25;
       rotorAngle.target = rotorAngle.val + Math.PI * 2;
       innerDotsAngle.target = rotorAngle.target;
-      statusBarProgress.val = 0;
+      snapSpring(statusBarProgress, 0);
       statusBarProgress.target = 1;
       pushLog('WARM REBOOT // CYCLING LATTICE');
     } else if (next === 'SHUTDOWN') {
@@ -636,38 +621,36 @@
       shutdownStartSplitMorph = splitMorph.val;
       shutdownStartMatrixMorph = matrixMorph.val;
 
-      // Freeze secondary morph springs so shutdown drives deterministic step progression
-      rotorMorph.val = shutdownStartRotorMorph;
-      rotorMorph.target = shutdownStartRotorMorph;
-      moduleMorph.val = shutdownStartModuleMorph;
-      moduleMorph.target = shutdownStartModuleMorph;
-      splitMorph.val = shutdownStartSplitMorph;
-      splitMorph.target = shutdownStartSplitMorph;
-      matrixMorph.val = shutdownStartMatrixMorph;
-      matrixMorph.target = shutdownStartMatrixMorph;
-
+      // Center camera on (0,0) immediately so the center cell stays locked in place while shrinking
+      updateCameraTargets(true);
       pushLog('POWER SHUTDOWN // STEP 1: ROTOR TO CELL');
+      return;
     } else if (next === 'OFFLINE') {
+      // Clean hard stop: zero all springs and states with zero residual motion
       activeModule = null;
       dialogueContext = null;
-      powerCellAlpha.target = 0;
-      lockUIAlpha.target = 0;
-      apertureOpen.target = 0;
-      stripsMorph.target = 0;
-      matrixMorph.target = 0;
-      moduleMorph.target = 0;
-      splitMorph.target = 0;
-      innerDotsScale.target = 0;
-      topBarMorph.target = 0;
-      segmentDivide.target = 0;
-      rotorMorph.target = 0;
-      tileTessellation.target = 0;
-      tilePopProgress.target = 0;
-      statusBarProgress.target = 0;
+      hoveredHit = null;
+      powerCellHover.target = 0;
+      snapSpring(powerCellAlpha, 0);
+      snapSpring(lockUIAlpha, 0);
+      snapSpring(apertureOpen, 0);
+      snapSpring(stripsMorph, 0);
+      snapSpring(matrixMorph, 0);
+      snapSpring(moduleMorph, 0);
+      snapSpring(splitMorph, 0);
+      snapSpring(innerDotsScale, 0);
+      snapSpring(topBarMorph, 0);
+      snapSpring(segmentDivide, 0);
+      snapSpring(rotorMorph, 0);
+      snapSpring(tileTessellation, 0);
+      snapSpring(tilePopProgress, 0);
+      snapSpring(statusBarProgress, 0);
       shutdownStage1 = 1;
       shutdownStage2 = 1;
       shutdownStage3 = 1;
+      updateCameraTargets(true);
       pushLog('SYSTEM OFFLINE // TAP SCREEN TO WAKE');
+      return;
     }
 
     updateCameraTargets(false);
@@ -701,11 +684,6 @@
     innerDotsAngle.target = finalAngle;
     activeSectorIdx = targetIdx;
     pushLog(`DETENT // ${SECTORS[targetIdx].label}`);
-  }
-
-  function stepDetent(dir) {
-    const nextIdx = (activeSectorIdx + dir + 6) % 6;
-    rotateSectorToDetent(nextIdx);
   }
 
   // --- HEX-CELL GEOMETRY PRIMITIVES ---
@@ -837,6 +815,8 @@
 
   // --- DRAW: HONEYCOMB LATTICE & STEP SHUTDOWN ---
   function drawFilledTileSubstrate() {
+    if (appState === 'OFFLINE') return;
+
     const isShuttingDown = appState === 'SHUTDOWN';
     const popProg = tilePopProgress.val;
     if (!isShuttingDown && popProg <= 0.005) return;
@@ -862,8 +842,14 @@
       : 0;
     const rimBand = BASE_R * 0.55;
 
-    const bgVis = isShuttingDown ? Math.max(0, 1 - easeStepInOut(shutdownStage2)) : 1;
-    const cellShrink = isShuttingDown ? Math.max(0, 1 - easeStepInOut(shutdownStage3)) : 1;
+    const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
+    const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
+    const s3 = isShuttingDown ? easeStepInOut(shutdownStage3) : 0;
+
+    // Step 2: background cells shrink out cleanly while center cell stays filled
+    const bgScale = isShuttingDown ? Math.max(0, 1 - s2) : 1;
+    // Step 3: filled center cell shrinks out to 0
+    const centerScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
@@ -872,27 +858,23 @@
         const h = tileHash(col, row);
 
         if (isCenterCell && isShuttingDown) {
-          // Stage 1: rotor minimizes into the filled center cell
-          // Stage 2: background disappears while center cell stays filled
-          // Stage 3: filled center cell shrinks out to nothing
-          const s1 = easeStepInOut(shutdownStage1);
-          const cellR = flushTileR * (0.72 + 0.28 * s1) * cellShrink;
-          if (cellR <= 0.3) continue;
+          if (centerScale <= 0.005) continue;
+          const cellR = flushTileR * (0.76 + 0.24 * s1) * centerScale;
+          if (cellR <= 0.25) continue;
 
           ctx.save();
           ctx.translate(pos.x, pos.y);
-          ctx.globalAlpha = Math.min(1, cellShrink * 1.4);
           traceFlatHex(0, 0, cellR);
-          ctx.fillStyle = s1 > 0.78 ? T.bevelReturnOuter : T.keyFill;
+          ctx.fillStyle = s1 > 0.72 ? T.bevelReturnOuter : T.keyFill;
           ctx.fill();
           ctx.lineWidth = 1.2 / z;
-          ctx.strokeStyle = s1 > 0.78 ? T.bevelReturnInner : T.tileSeam;
+          ctx.strokeStyle = s1 > 0.72 ? T.bevelReturnInner : T.tileSeam;
           ctx.stroke();
           ctx.restore();
           continue;
         }
 
-        if (isShuttingDown && bgVis <= 0.01) continue;
+        if (isShuttingDown && bgScale <= 0.005) continue;
 
         const threshold = h * 0.68;
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
@@ -915,12 +897,12 @@
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = !isShuttingDown && tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor) * (isShuttingDown ? (0.4 + 0.6 * bgVis) : 1);
+        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor) * bgScale;
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = localPop * apertureFactor * bgVis;
+        ctx.globalAlpha = localPop * apertureFactor * bgScale;
 
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
@@ -1101,14 +1083,15 @@
   }
 
   function drawRotorAndHexEnclosures() {
+    if (appState === 'OFFLINE') return;
+
     const isShuttingDown = appState === 'SHUTDOWN';
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
 
-    // Hide rotor enclosure once stage 1 completes and stage 2+ takes over the center cell
-    if (isShuttingDown && s1 >= 0.99) return;
+    if (isShuttingDown && s1 >= 0.999) return;
 
     const rm = isShuttingDown
-      ? shutdownStartRotorMorph * (1 - s1) + 0.08 * s1
+      ? shutdownStartRotorMorph * (1 - s1) + 0.25 * s1
       : rotorMorph.val;
     if (rm <= 0.01) return;
 
@@ -1118,8 +1101,8 @@
     const splM = isShuttingDown ? shutdownStartSplitMorph * (1 - s1) : splitMorph.val;
     const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
 
-    const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * (1 - s1 * 0.85);
-    if (centralAlpha <= 0.01) return;
+    const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * (1 - s1);
+    if (centralAlpha <= 0.005) return;
 
     const targetModR = getModuleHexRadius();
     const baseOuterR = BASE_R * (1 + 2.0 * rm);
@@ -1486,6 +1469,7 @@
   }
 
   function drawMatrixHoneycombView() {
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return;
     const mm = matrixMorph.val;
     if (mm <= 0.02) return;
 
@@ -1725,6 +1709,7 @@
   }
 
   function drawSplitHexDialogue() {
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return;
     const sm = splitMorph.val;
     if (sm <= 0.05 || !dialogueContext) return;
 
@@ -1777,6 +1762,7 @@
 
   // --- DRAW: PRIMARY HEXAGON CONTENT STAGE ---
   function drawPrimaryHexContent() {
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return;
     const mm = moduleMorph.val;
     if (mm <= 0.05 || !activeModule) return;
 
@@ -2044,6 +2030,8 @@
 
   // --- HIT TESTING ---
   function hitTest(sx, sy) {
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return null;
+
     if (topBarMorph.val > 0.6) {
       for (const p of getTopPillsScreen()) {
         if (pointInHexCellRack(sx, sy, p.x, p.y, p.w, p.h)) {
@@ -2202,6 +2190,8 @@
       return;
     }
 
+    if (appState === 'SHUTDOWN') return;
+
     const hit = hitTest(e.clientX, e.clientY);
     const w = screenToWorld(e.clientX, e.clientY);
 
@@ -2227,6 +2217,12 @@
 
   canvas.addEventListener('pointermove', e => {
     pointerScreen = { x: e.clientX, y: e.clientY, active: true };
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') {
+      hoveredHit = null;
+      canvas.style.cursor = appState === 'OFFLINE' ? 'pointer' : 'default';
+      return;
+    }
+
     const w = screenToWorld(e.clientX, e.clientY);
 
     if (keyTile.dragging) {
@@ -2265,10 +2261,11 @@
     const hit = hitTest(e.clientX, e.clientY);
     hoveredHit = hit ? hit.id : null;
     powerCellHover.target = hoveredHit === 'COLD_START_CELL' ? 1 : 0;
-    canvas.style.cursor = appState === 'OFFLINE' || hit ? 'pointer' : 'default';
+    canvas.style.cursor = hit ? 'pointer' : 'default';
   });
 
   canvas.addEventListener('pointerup', e => {
+    if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return;
     const w = screenToWorld(e.clientX, e.clientY);
 
     if (keyTile.dragging) {
@@ -2509,8 +2506,7 @@
       if (stateTimer > 1.05) enterState('AUTH_SPIN');
     } else if (appState === 'AUTH_SPIN') {
       if (stateTimer > 0.9) {
-        innerDotsAngle.val = rotorAngle.target;
-        innerDotsAngle.target = rotorAngle.target;
+        snapSpring(innerDotsAngle, rotorAngle.target);
         enterState('OPERATOR_LOGIN');
       }
     }
@@ -2541,31 +2537,31 @@
 
     if (chronoRunning) chronoElapsed += dt;
 
-    stepSpring(camera.x, dt);
-    stepSpring(camera.y, dt);
-    stepSpring(camera.zoom, dt);
-    stepSpring(tilePopProgress, dt);
-    stepSpring(tileTessellation, dt);
-    stepSpring(apertureOpen, dt);
-    stepSpring(powerCellAlpha, dt);
-    stepSpring(powerCellHover, dt);
-    stepSpring(lockUIAlpha, dt);
-    if (appState !== 'SHUTDOWN') {
+    if (appState !== 'SHUTDOWN' && appState !== 'OFFLINE') {
+      stepSpring(camera.x, dt);
+      stepSpring(camera.y, dt);
+      stepSpring(camera.zoom, dt);
+      stepSpring(tilePopProgress, dt);
+      stepSpring(tileTessellation, dt);
+      stepSpring(apertureOpen, dt);
+      stepSpring(powerCellAlpha, dt);
+      stepSpring(powerCellHover, dt);
+      stepSpring(lockUIAlpha, dt);
       stepSpring(rotorMorph, dt);
       stepSpring(moduleMorph, dt);
       stepSpring(splitMorph, dt);
       stepSpring(matrixMorph, dt);
+      stepSpring(segmentDivide, dt);
+      stepSpring(rotorAngle, dt);
+      stepSpring(innerDotsAngle, dt);
+      stepSpring(innerDotsScale, dt);
+      stepSpring(stripsMorph, dt);
+      stepSpring(topBarMorph, dt);
+      stepSpring(statusBarProgress, dt);
+      stepSpring(keyTile.x, dt);
+      stepSpring(keyTile.y, dt);
+      stepSpring(keyTile.lift, dt);
     }
-    stepSpring(segmentDivide, dt);
-    stepSpring(rotorAngle, dt);
-    stepSpring(innerDotsAngle, dt);
-    stepSpring(innerDotsScale, dt);
-    stepSpring(stripsMorph, dt);
-    stepSpring(topBarMorph, dt);
-    stepSpring(statusBarProgress, dt);
-    stepSpring(keyTile.x, dt);
-    stepSpring(keyTile.y, dt);
-    stepSpring(keyTile.lift, dt);
 
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, width, height);
@@ -2595,7 +2591,6 @@
 
   resize();
   enterState('QUEUE_TILES');
-  updateCameraTargets(true);
   requestAnimationFrame(tick);
 })();
 </script>
