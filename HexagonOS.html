@@ -50,6 +50,8 @@
       bevelInner: '#D3D6DC',
       bevelActiveOuter: '#7A7F87',
       bevelActiveInner: '#969BA3',
+      bevelReturnOuter: '#5E6670',
+      bevelReturnInner: '#7A7F87',
       bevelSeam: '#FFFFFF',
       dotInactive: '#B0B5BD',
       dotActive: '#5E6670',
@@ -84,6 +86,8 @@
       bevelInner: '#3E4651',
       bevelActiveOuter: '#4D5764',
       bevelActiveInner: '#636F7E',
+      bevelReturnOuter: '#7A8594',
+      bevelReturnInner: '#9AA4B0',
       bevelSeam: '#0E1115',
       dotInactive: '#3F4751',
       dotActive: '#9AA4B0',
@@ -373,11 +377,11 @@
     } else if (appState === 'MODULE_VIEW') {
       if (isWideScreen()) {
         tx = 0;
-        ty = BASE_R * 0.25;
-        tz = Math.min(height / (BASE_R * 9.2), width / (BASE_R * 14.2));
+        ty = BASE_R * 0.15;
+        tz = Math.min(height / (BASE_R * 8.6), width / (BASE_R * 14.2));
       } else {
         tx = 0;
-        ty = BASE_R * 0.25;
+        ty = BASE_R * 0.15;
         tz = width / (BASE_R * 7.55);
       }
     } else if (appState === 'DIALOGUE') {
@@ -1051,6 +1055,7 @@
 
     const splitOffset = splM * (BASE_R * 1.38);
     const showLabels = appState === 'HUB' && modM < 0.25 && splM < 0.25 && matM < 0.25;
+    const isReturnEdgeActive = appState === 'MODULE_VIEW' && modM > 0.75;
 
     ctx.save();
     ctx.globalAlpha = centralAlpha;
@@ -1091,7 +1096,7 @@
       ctx.restore();
     }
 
-    const effectiveAngle = rotorAngle.val * (1 - splM);
+    const effectiveAngle = (rotorAngle.val * (1 - splM)) * (1 - modM);
 
     ctx.save();
     ctx.rotate(effectiveAngle);
@@ -1102,8 +1107,12 @@
       const midAng = (a0 + a1) * 0.5;
       const worldMidAng = midAng + effectiveAngle;
 
+      // Bottom edge segment in MODULE_VIEW (index 3 at +PI/2) acts as the darker return-to-dial edge
+      const isBottomReturnEdge = isReturnEdgeActive && i === 3;
+      const isReturnHovered = isBottomReturnEdge && hoveredHit === 'MODULE_RETURN_EDGE';
+
       const isDetentActive = showLabels && div > 0.85 && activeSectorIdx === i;
-      const isHovered = (showLabels || modM > 0.8) && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
+      const isHovered = showLabels && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
 
       const isTopHalf = i === 5 || i === 0 || i === 1;
       const capShiftY = splM > 0.01 ? (isTopHalf ? -splitOffset : splitOffset) : 0;
@@ -1127,6 +1136,10 @@
       ctx.closePath();
       ctx.fillStyle = faultActive
         ? T.faultColor
+        : isBottomReturnEdge
+        ? isReturnHovered
+          ? T.bevelReturnInner
+          : T.bevelReturnOuter
         : isDetentActive
         ? T.bevelActiveOuter
         : isHovered
@@ -1140,7 +1153,11 @@
       ctx.lineTo(p1In.x, p1In.y);
       ctx.lineTo(p0In.x, p0In.y);
       ctx.closePath();
-      ctx.fillStyle = isDetentActive ? T.bevelActiveInner : T.bevelInner;
+      ctx.fillStyle = isBottomReturnEdge
+        ? T.bevelReturnInner
+        : isDetentActive
+        ? T.bevelActiveInner
+        : T.bevelInner;
       ctx.fill();
 
       if (div > 0.02) {
@@ -1222,25 +1239,12 @@
         ctx.fill();
       }
 
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
       if (appState === 'AUTH_SPIN') {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = T.textPrimary;
         ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
         ctx.fillText('AUTHENTICATING', 0, 0);
-      } else if (appState === 'HUB') {
-        ctx.fillStyle = hoveredHit === 'DIAL_PREV' ? T.accentSlate : T.textSecondary;
-        ctx.font = `700 ${BASE_R * 0.24}px "Segoe UI", sans-serif`;
-        ctx.fillText('‹', -BASE_R * 0.56, 0);
-
-        ctx.fillStyle = hoveredHit === 'DIAL_CENTER' ? T.accentSlate : T.textPrimary;
-        ctx.font = `700 ${BASE_R * 0.18}px "Segoe UI", sans-serif`;
-        ctx.fillText('DIAL', 0, 0);
-
-        ctx.fillStyle = hoveredHit === 'DIAL_NEXT' ? T.accentSlate : T.textSecondary;
-        ctx.font = `700 ${BASE_R * 0.24}px "Segoe UI", sans-serif`;
-        ctx.fillText('›', BASE_R * 0.56, 0);
       }
 
       ctx.restore();
@@ -1698,19 +1702,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: PRIMARY HEXAGON CONTENT STAGE + RETURN DIAL BAR ---
-  function getReturnDialBarWorld() {
-    const outerR = getModuleHexRadius();
-    const y = outerR * (SQRT3 * 0.5) + BASE_R * 0.58;
-    return {
-      id: 'MODULE_RETURN_DIAL',
-      x: 0,
-      y,
-      w: BASE_R * 3.45,
-      h: BASE_R * 0.52
-    };
-  }
-
+  // --- DRAW: PRIMARY HEXAGON CONTENT STAGE ---
   function drawPrimaryHexContent() {
     const mm = moduleMorph.val;
     if (mm <= 0.05 || !activeModule) return;
@@ -1721,7 +1713,7 @@
     ctx.save();
     ctx.globalAlpha = mm;
 
-    const topY = -outerR * (SQRT3 * 0.5) - BASE_R * 0.78;
+    const topY = -outerR * (SQRT3 * 0.5) - BASE_R * 0.72;
     ctx.fillStyle = T.textSecondary;
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
@@ -1897,14 +1889,6 @@
       });
     }
 
-    const ret = getReturnDialBarWorld();
-    const retHov = hoveredHit === ret.id;
-    drawHexCellButton(ret.x, ret.y, ret.w, ret.h, {
-      fill: retHov ? T.bevelActiveOuter : T.hexBtnAccent,
-      centerText: 'RETURN DIAL',
-      z
-    });
-
     ctx.restore();
   }
 
@@ -2067,11 +2051,6 @@
     }
 
     if (appState === 'MODULE_VIEW' && moduleMorph.val > 0.6 && activeModule) {
-      const ret = getReturnDialBarWorld();
-      if (pointInHexCellRack(w.x, w.y, ret.x, ret.y, ret.w, ret.h)) {
-        return { id: ret.id };
-      }
-
       if (activeModule.module === 'CHRONOGRAPH') {
         if (Math.hypot(w.x - (-BASE_R * 1.38), w.y - (-BASE_R * 1.48)) < BASE_R * 0.38) return { id: 'CAL_PREV' };
         if (Math.hypot(w.x - (BASE_R * 1.38), w.y - (-BASE_R * 1.48)) < BASE_R * 0.38) return { id: 'CAL_NEXT' };
@@ -2109,18 +2088,25 @@
           return { id: 'MEDIA_TOGGLE' };
         }
       }
+
+      // Bottom edge segment of the module hexagon (segment 3 at +PI/2) returns to dial
+      const outerR = getModuleHexRadius();
+      const innerR = outerR * 0.88;
+      const dist = Math.hypot(w.x, w.y);
+      if (dist >= innerR * 0.94 && dist <= outerR * 1.06) {
+        let relAng = w.y === 0 && w.x === 0 ? 0 : Math.atan2(w.y, w.x);
+        relAng = (((relAng + (2 * Math.PI) / 3) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const segIdx = Math.floor(relAng / (Math.PI / 3)) % 6;
+        if (segIdx === 3) {
+          return { id: 'MODULE_RETURN_EDGE' };
+        }
+      }
     }
 
-    if ((appState === 'HUB' || appState === 'MODULE_VIEW') && rotorMorph.val > 0.75) {
+    if (appState === 'HUB' && rotorMorph.val > 0.75) {
       const dist = Math.hypot(w.x, w.y);
-      const outerR = appState === 'MODULE_VIEW' ? getModuleHexRadius() : BASE_R * 3;
-      const innerR = outerR * (appState === 'MODULE_VIEW' ? 0.88 : 1 - 0.195);
-
-      if (appState === 'HUB' && dist <= BASE_R * 0.95) {
-        if (w.x < -BASE_R * 0.3) return { id: 'DIAL_PREV' };
-        if (w.x > BASE_R * 0.3) return { id: 'DIAL_NEXT' };
-        return { id: 'DIAL_CENTER' };
-      }
+      const outerR = BASE_R * 3;
+      const innerR = outerR * (1 - 0.195);
 
       if (dist >= innerR * 0.94 && dist <= outerR * 1.06) {
         let relAng = w.y === 0 && w.x === 0 ? 0 : Math.atan2(w.y, w.x) - rotorAngle.val;
@@ -2324,19 +2310,6 @@
       return;
     }
 
-    if (hit.id === 'DIAL_PREV') {
-      stepDetent(-1);
-      return;
-    }
-    if (hit.id === 'DIAL_NEXT') {
-      stepDetent(1);
-      return;
-    }
-    if (hit.id === 'DIAL_CENTER') {
-      enterState('MATRIX_VIEW');
-      return;
-    }
-
     if (hit.id === 'MATRIX_COLLAPSE' || hit.id === 'MATRIX_CORE') {
       enterState('HUB');
       return;
@@ -2402,7 +2375,7 @@
       return;
     }
 
-    if (hit.id === 'MODULE_RETURN_DIAL') {
+    if (hit.id === 'MODULE_RETURN_EDGE') {
       enterState('HUB');
       return;
     }
