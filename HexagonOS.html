@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Hexagon OS // Lattice & Rotor Rig</title>
+<title>Hexagon OS v2 // Lattice & Rotor Rig</title>
 <style>
   * {
     box-sizing: border-box;
@@ -284,10 +284,10 @@
     zoom: makeSpring(1, 120, 19)
   };
 
-  // --- QUEUE, APERTURE CLEARING & MORPH SPRINGS ---
+  // --- QUEUE, ERODED APERTURE & MORPH SPRINGS ---
   const tilePopProgress = makeSpring(0, 85, 18);
   const tileTessellation = makeSpring(0, 110, 19);
-  const apertureOpen = makeSpring(0, 95, 17);
+  const apertureOpen = makeSpring(0, 105, 18);
   const powerCellAlpha = makeSpring(0, 155, 20);
   const powerCellHover = makeSpring(0, 210, 22);
   const lockUIAlpha = makeSpring(0, 165, 21);
@@ -299,20 +299,20 @@
   const stripsMorph = makeSpring(0, 155, 20);
   const matrixMorph = makeSpring(0, 135, 19);
   const moduleMorph = makeSpring(0, 135, 19);
-  const splitMorph = makeSpring(0, 145, 20);
+  const dialogueMorph = makeSpring(0, 140, 20);
   const topBarMorph = makeSpring(0, 155, 20);
   const statusBarProgress = makeSpring(0, 100, 18);
 
   // Explicit 3-stage shutdown progression (0..1 per stage)
-  // Stage 1 (0.00 -> 0.42): Rotor shrinks & minimizes into the center cell
-  // Stage 2 (0.42 -> 0.80): Background cells disappear
-  // Stage 3 (0.80 -> 1.15): Filled cell shrinks out to nothing, leaving blank screen
+  // Stage 1 (0.00 -> 0.42): Rotor/badge minimizes into the center cell
+  // Stage 2 (0.42 -> 0.80): Background honeycomb cells disappear
+  // Stage 3 (0.80 -> 1.15): Filled center cell shrinks out to nothing, leaving blank screen
   let shutdownStage1 = 0;
   let shutdownStage2 = 0;
   let shutdownStage3 = 0;
   let shutdownStartRotorMorph = 1;
   let shutdownStartModuleMorph = 0;
-  let shutdownStartSplitMorph = 0;
+  let shutdownStartDialogueMorph = 0;
   let shutdownStartMatrixMorph = 0;
 
   const keyHome = axialToWorld(0, 3);
@@ -338,23 +338,81 @@
     return width >= height * 1.12 && width >= 620;
   }
 
-  function hasActiveDial() {
-    return (
-      appState === 'STARTUP' ||
-      appState === 'AUTH_SPIN' ||
-      appState === 'OPERATOR_LOGIN' ||
-      appState === 'HUB' ||
-      appState === 'MATRIX_VIEW' ||
-      appState === 'MODULE_VIEW' ||
-      appState === 'DIALOGUE' ||
-      appState === 'REBOOT' ||
-      appState === 'SHUTDOWN'
-    );
+  function getModuleHexRadius() {
+    return isWideScreen() ? BASE_R * 3.15 : BASE_R * 3.25;
+  }
+
+  // Adaptive eroded aperture footprint (center + optional right rail in widescreen)
+  function getApertureFootprint() {
+    if (
+      appState === 'OFFLINE' ||
+      appState === 'QUEUE_TILES' ||
+      appState === 'QUEUE_FIELD' ||
+      appState === 'QUEUE_READY' ||
+      appState === 'LOCK_SCREEN'
+    ) {
+      return null;
+    }
+
+    const isShuttingDown = appState === 'SHUTDOWN';
+    const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
+    const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
+
+    if (isShuttingDown && s1 >= 0.999) {
+      return null;
+    }
+
+    const rm = isShuttingDown
+      ? shutdownStartRotorMorph * (1 - s1) + 0.15 * s1
+      : rotorMorph.val;
+    const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
+    const dlgM = isShuttingDown ? shutdownStartDialogueMorph * (1 - s1) : dialogueMorph.val;
+    const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
+
+    if (rm <= 0.02 && modM <= 0.02 && dlgM <= 0.02 && matM <= 0.02) {
+      return null;
+    }
+
+    const baseRingR = BASE_R * (1 + 2.0 * Math.max(0.15, rm));
+    const modR = getModuleHexRadius();
+    const activeFocus = Math.max(modM, dlgM);
+    let mainR = baseRingR + (modR - baseRingR) * activeFocus;
+
+    if (matM > 0.02) {
+      mainR = Math.max(mainR, BASE_R * (3.4 * matM));
+    }
+    if (isShuttingDown) {
+      mainR = mainR * (1 - s1) + BASE_R * 0.85 * s1;
+    }
+
+    const ap = Math.max(0, apertureOpen.val) * (1 - s2);
+    const pad = BASE_R * (0.34 + 0.44 * ap);
+
+    let rail = null;
+    if (!isShuttingDown && isWideScreen() && (appState === 'HUB' || appState === 'OPERATOR_LOGIN' || appState === 'MATRIX_VIEW')) {
+      const railAlpha = Math.max(stripsMorph.val, matM);
+      if (railAlpha > 0.05) {
+        rail = {
+          cx: BASE_R * 6.05,
+          cy: 0,
+          halfW: BASE_R * 2.95 * railAlpha,
+          halfH: BASE_R * 1.95 * railAlpha,
+          pad: BASE_R * 0.36
+        };
+      }
+    }
+
+    return {
+      cx: 0,
+      cy: 0,
+      radius: mainR + pad,
+      rail
+    };
   }
 
   function updateCameraTargets(immediate = false) {
     const portraitZoom = width / (BASE_R * 6.55);
-    const wideZoom = Math.min(height / (BASE_R * 7.8), width / (BASE_R * 13.8));
+    const wideZoom = Math.min(height / (BASE_R * 7.6), width / (BASE_R * 14.2));
     const baseZoom = isWideScreen() ? wideZoom : portraitZoom;
 
     let tx = 0;
@@ -380,7 +438,8 @@
       tz = baseZoom * 0.96;
     } else if (appState === 'OPERATOR_LOGIN' || appState === 'HUB') {
       if (isWideScreen()) {
-        tx = BASE_R * 3.1;
+        // Left-offset framing so beveled rotor ring sits cleanly on left and hex bar rail on right
+        tx = BASE_R * 2.25;
         ty = 0;
         tz = baseZoom * 0.96;
       } else {
@@ -390,33 +449,23 @@
       }
     } else if (appState === 'MATRIX_VIEW') {
       if (isWideScreen()) {
-        tx = BASE_R * 2.55;
-        ty = BASE_R * 0.15;
+        tx = BASE_R * 2.35;
+        ty = BASE_R * 0.1;
         tz = Math.min(height / (BASE_R * 9.8), width / (BASE_R * 15.8));
       } else {
         tx = 0;
         ty = BASE_R * 0.35;
         tz = width / (BASE_R * 9.45);
       }
-    } else if (appState === 'MODULE_VIEW') {
+    } else if (appState === 'MODULE_VIEW' || appState === 'DIALOGUE') {
       if (isWideScreen()) {
         tx = 0;
-        ty = BASE_R * 0.15;
+        ty = BASE_R * 0.12;
         tz = Math.min(height / (BASE_R * 8.6), width / (BASE_R * 14.2));
       } else {
         tx = 0;
-        ty = BASE_R * 0.15;
+        ty = BASE_R * 0.12;
         tz = width / (BASE_R * 7.55);
-      }
-    } else if (appState === 'DIALOGUE') {
-      if (isWideScreen()) {
-        tx = 0;
-        ty = 0;
-        tz = Math.min(height / (BASE_R * 9.2), width / (BASE_R * 14.2));
-      } else {
-        tx = 0;
-        ty = 0;
-        tz = width / (BASE_R * 7.15);
       }
     }
 
@@ -471,7 +520,7 @@
       snapSpring(stripsMorph, 0);
       snapSpring(matrixMorph, 0);
       snapSpring(moduleMorph, 0);
-      snapSpring(splitMorph, 0);
+      snapSpring(dialogueMorph, 0);
       snapSpring(topBarMorph, 0);
       snapSpring(statusBarProgress, 0);
       updateCameraTargets(true);
@@ -491,7 +540,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       topBarMorph.target = 0;
     } else if (next === 'STARTUP') {
       powerCellAlpha.target = 0;
@@ -504,7 +553,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       topBarMorph.target = 1;
       snapSpring(rotorAngle, 0);
       snapSpring(innerDotsAngle, 0);
@@ -524,7 +573,7 @@
       stripsMorph.target = 1;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       topBarMorph.target = 1;
     } else if (next === 'HUB') {
       activeModule = null;
@@ -538,7 +587,7 @@
       stripsMorph.target = 1;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       topBarMorph.target = 1;
     } else if (next === 'MATRIX_VIEW') {
       activeModule = null;
@@ -547,7 +596,7 @@
       stripsMorph.target = 0;
       innerDotsScale.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       matrixMorph.target = 1;
       topBarMorph.target = 1;
       pushLog('MATRIX // 6-SECTOR HONEYCOMB');
@@ -556,7 +605,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       innerDotsScale.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       moduleMorph.target = 1;
       topBarMorph.target = 1;
     } else if (next === 'DIALOGUE') {
@@ -565,7 +614,7 @@
       matrixMorph.target = 0;
       moduleMorph.target = 0;
       innerDotsScale.target = 0;
-      splitMorph.target = 1;
+      dialogueMorph.target = 1;
       topBarMorph.target = 1;
     } else if (next === 'LOCK_SCREEN') {
       activeModule = null;
@@ -579,7 +628,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       topBarMorph.target = 0;
       snapSpring(keyTile.x, keyHome.x);
       snapSpring(keyTile.y, keyHome.y);
@@ -592,7 +641,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       innerDotsScale.target = 0;
       segmentDivide.target = 0;
       rotorMorph.target = 0.25;
@@ -608,7 +657,7 @@
       stripsMorph.target = 0;
       matrixMorph.target = 0;
       moduleMorph.target = 0;
-      splitMorph.target = 0;
+      dialogueMorph.target = 0;
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
       segmentDivide.target = 0;
@@ -618,15 +667,13 @@
       shutdownStage3 = 0;
       shutdownStartRotorMorph = Math.max(0.2, rotorMorph.val);
       shutdownStartModuleMorph = moduleMorph.val;
-      shutdownStartSplitMorph = splitMorph.val;
+      shutdownStartDialogueMorph = dialogueMorph.val;
       shutdownStartMatrixMorph = matrixMorph.val;
 
-      // Center camera on (0,0) immediately so the center cell stays locked in place while shrinking
       updateCameraTargets(true);
       pushLog('POWER SHUTDOWN // STEP 1: ROTOR TO CELL');
       return;
     } else if (next === 'OFFLINE') {
-      // Clean hard stop: zero all springs and states with zero residual motion
       activeModule = null;
       dialogueContext = null;
       hoveredHit = null;
@@ -637,7 +684,7 @@
       snapSpring(stripsMorph, 0);
       snapSpring(matrixMorph, 0);
       snapSpring(moduleMorph, 0);
-      snapSpring(splitMorph, 0);
+      snapSpring(dialogueMorph, 0);
       snapSpring(innerDotsScale, 0);
       snapSpring(topBarMorph, 0);
       snapSpring(segmentDivide, 0);
@@ -813,7 +860,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: HONEYCOMB LATTICE & STEP SHUTDOWN ---
+  // --- DRAW: ERODED HONEYCOMB LATTICE & STEP SHUTDOWN ---
   function drawFilledTileSubstrate() {
     if (appState === 'OFFLINE') return;
 
@@ -822,7 +869,6 @@
     if (!isShuttingDown && popProg <= 0.005) return;
 
     const tess = tileTessellation.val;
-    const ap = apertureOpen.val;
     const z = camera.zoom.val;
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
@@ -834,21 +880,14 @@
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
     const flushTileR = BASE_R - 0.6 / z;
-
-    const dialPresent = hasActiveDial();
-    const dialOuterR = BASE_R * (1 + 2.0 * rotorMorph.val);
-    const holeRadius = dialPresent
-      ? dialOuterR + BASE_R * (0.48 + 0.52 * Math.max(0, Math.min(1.25, ap)))
-      : 0;
-    const rimBand = BASE_R * 0.55;
+    const footprint = !isShuttingDown ? getApertureFootprint() : null;
+    const erosionBand = BASE_R * 0.62;
 
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
     const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
     const s3 = isShuttingDown ? easeStepInOut(shutdownStage3) : 0;
 
-    // Step 2: background cells shrink out cleanly while center cell stays filled
     const bgScale = isShuttingDown ? Math.max(0, 1 - s2) : 1;
-    // Step 3: filled center cell shrinks out to 0
     const centerScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
 
     for (let col = minCol; col <= maxCol; col++) {
@@ -880,29 +919,43 @@
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
-        let apertureFactor = 1;
-        if (!isShuttingDown && dialPresent && ap > 0.005) {
-          const dist = Math.hypot(pos.x, pos.y);
-          if (dist < holeRadius) continue;
-          if (dist < holeRadius + rimBand) {
-            const t = (dist - holeRadius) / rimBand;
-            apertureFactor = t * t * (3 - 2 * t);
+        // Eroded cell clearance: cell-by-cell stepped erosion around active focus & optional right rail
+        let erodeFactor = 1;
+        if (footprint) {
+          const dMain = Math.hypot(pos.x - footprint.cx, pos.y - footprint.cy) - footprint.radius;
+          let signedDist = dMain;
+
+          if (footprint.rail && footprint.rail.halfW > 4) {
+            const dxRail = Math.max(0, Math.abs(pos.x - footprint.rail.cx) - footprint.rail.halfW);
+            const dyRail = Math.max(0, Math.abs(pos.y - footprint.rail.cy) - footprint.rail.halfH);
+            const dRail = Math.hypot(dxRail, dyRail) - footprint.rail.pad;
+            signedDist = Math.min(signedDist, dRail);
+          }
+
+          // Hash jitter erodes individual perimeter hex cells organically
+          const jitter = (h - 0.5) * BASE_R * 0.42;
+          const effDist = signedDist + jitter;
+
+          if (effDist < 0) continue;
+          if (effDist < erosionBand) {
+            const t = effDist / erosionBand;
+            erodeFactor = t * t * (3 - 2 * t);
           }
         }
 
-        if (apertureFactor <= 0.015) continue;
+        if (erodeFactor <= 0.02) continue;
 
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = !isShuttingDown && tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.72 + 0.28 * localPop) * (0.9 + 0.1 * apertureFactor) * bgScale;
+        const scalePulse = (0.72 + 0.28 * localPop) * (0.85 + 0.15 * erodeFactor) * bgScale;
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = localPop * apertureFactor * bgScale;
+        ctx.globalAlpha = localPop * erodeFactor * bgScale;
 
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
@@ -917,7 +970,7 @@
     }
   }
 
-  // --- DRAW: STEP 3 QUEUED CENTER GREY HEX BUTTON ---
+  // --- DRAW: QUEUED CENTER GREY HEX BUTTON ---
   function drawColdStartPowerCell() {
     const vis = powerCellAlpha.val;
     if (vis <= 0.01) return;
@@ -1077,11 +1130,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: UNIFIED BEVELED ROTOR RING / PRIMARY HEX WORKSPACE / SPLIT-HEX INTERLOCK ---
-  function getModuleHexRadius() {
-    return isWideScreen() ? BASE_R * 3.35 : BASE_R * 3.25;
-  }
-
+  // --- DRAW: UNIFIED BEVELED ROTOR RING & CLOSED HEX WORKSPACE ---
   function drawRotorAndHexEnclosures() {
     if (appState === 'OFFLINE') return;
 
@@ -1098,53 +1147,44 @@
     const z = camera.zoom.val;
     const div = isShuttingDown ? segmentDivide.val * (1 - s1) : segmentDivide.val;
     const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
-    const splM = isShuttingDown ? shutdownStartSplitMorph * (1 - s1) : splitMorph.val;
+    const dlgM = isShuttingDown ? shutdownStartDialogueMorph * (1 - s1) : dialogueMorph.val;
     const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
 
+    const enclosureFocus = Math.max(modM, dlgM);
     const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * (1 - s1);
     if (centralAlpha <= 0.005) return;
 
     const targetModR = getModuleHexRadius();
     const baseOuterR = BASE_R * (1 + 2.0 * rm);
     const minCellR = BASE_R * 0.82;
-    const rawOuterR = baseOuterR + (targetModR - baseOuterR) * Math.max(modM, splM * 0.45);
+    const rawOuterR = baseOuterR + (targetModR - baseOuterR) * enclosureFocus;
     const outerR = isShuttingDown ? rawOuterR * (1 - s1) + minCellR * s1 : rawOuterR;
 
     const baseBandRatio = 1.0 - 0.805 * rm;
-    const bandRatio = baseBandRatio * (1 - modM * 0.42) * (1 - splM * 0.25);
+    const bandRatio = baseBandRatio * (1 - enclosureFocus * 0.44);
     const bandW = outerR * bandRatio;
     const midR = outerR - bandW * 0.56;
     const innerR = outerR - bandW;
     const seamW = (2.6 * div) / z;
 
-    const splitOffset = splM * (BASE_R * 1.38) * (1 - s1);
-    const showLabels = appState === 'HUB' && modM < 0.25 && splM < 0.25 && matM < 0.25 && !isShuttingDown;
+    const showLabels = appState === 'HUB' && enclosureFocus < 0.25 && matM < 0.25 && !isShuttingDown;
     const isReturnEdgeActive = appState === 'MODULE_VIEW' && modM > 0.75 && !isShuttingDown;
 
     ctx.save();
     ctx.globalAlpha = centralAlpha;
 
-    if (modM > 0.05) {
+    // Closed hex bay fill when expanded into MODULE_VIEW or DIALOGUE
+    if (enclosureFocus > 0.05) {
       ctx.save();
-      ctx.globalAlpha = centralAlpha * modM;
+      ctx.globalAlpha = centralAlpha * enclosureFocus;
       traceFlatHex(0, 0, innerR + 1);
       ctx.fillStyle = T.bayFill;
       ctx.fill();
       ctx.restore();
     }
 
-    if (splM > 0.05) {
-      ctx.save();
-      ctx.globalAlpha = centralAlpha * splM;
-      const chamberHalfW = innerR * 0.866;
-      const chamberHalfH = innerR * 0.5 + splitOffset;
-      ctx.fillStyle = T.bayFill;
-      ctx.fillRect(-chamberHalfW, -chamberHalfH, chamberHalfW * 2, chamberHalfH * 2);
-      ctx.restore();
-    }
-
-    if (rm > 0.85 && div > 0.5 && modM < 0.1 && splM < 0.1 && !isShuttingDown) {
-      const bracketAlpha = ((rm - 0.85) / 0.15) * div * (1 - modM) * (1 - splM);
+    if (rm > 0.85 && div > 0.5 && enclosureFocus < 0.1 && matM < 0.1 && !isShuttingDown) {
+      const bracketAlpha = ((rm - 0.85) / 0.15) * div * (1 - enclosureFocus) * (1 - matM);
       ctx.save();
       ctx.globalAlpha = bracketAlpha * 0.55;
       ctx.strokeStyle = T.textSecondary;
@@ -1160,7 +1200,7 @@
       ctx.restore();
     }
 
-    const effectiveAngle = (rotorAngle.val * (1 - splM)) * (1 - modM);
+    const effectiveAngle = rotorAngle.val * (1 - enclosureFocus);
 
     ctx.save();
     ctx.rotate(effectiveAngle);
@@ -1177,12 +1217,9 @@
       const isDetentActive = showLabels && div > 0.85 && activeSectorIdx === i;
       const isHovered = showLabels && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
 
-      const isTopHalf = i === 5 || i === 0 || i === 1;
-      const capShiftY = splM > 0.01 ? (isTopHalf ? -splitOffset : splitOffset) : 0;
-
-      const divideGap = div * (BASE_R * 0.022) * (1 - splM * 0.6) * (1 - s1);
+      const divideGap = div * (BASE_R * 0.022) * (1 - enclosureFocus * 0.85) * (1 - s1);
       const ox = Math.cos(midAng) * divideGap;
-      const oy = Math.sin(midAng) * divideGap + capShiftY;
+      const oy = Math.sin(midAng) * divideGap;
 
       const p0Out = { x: ox + Math.cos(a0) * outerR, y: oy + Math.sin(a0) * outerR };
       const p1Out = { x: ox + Math.cos(a1) * outerR, y: oy + Math.sin(a1) * outerR };
@@ -1233,7 +1270,7 @@
       }
 
       if (showLabels && div > 0.65) {
-        const labelAlpha = ((div - 0.65) / 0.35) * (1 - modM * 4) * (1 - splM * 4);
+        const labelAlpha = ((div - 0.65) / 0.35) * (1 - enclosureFocus * 4) * (1 - matM * 4);
         if (labelAlpha > 0.02) {
           const apothemOuter = outerR * (SQRT3 * 0.5);
           const apothemMid = midR * (SQRT3 * 0.5);
@@ -1276,7 +1313,7 @@
       ctx.fill();
     }
 
-    const dm = innerDotsScale.val * (1 - modM) * (1 - splM) * (1 - matM) * (1 - s1);
+    const dm = innerDotsScale.val * (1 - enclosureFocus) * (1 - matM) * (1 - s1);
     if (dm > 0.02) {
       const dotRingR = BASE_R * 1.18 * (1 - s1 * 0.5);
       const dotR = BASE_R * 0.145 * dm;
@@ -1373,7 +1410,7 @@
     if (isWideScreen()) {
       return {
         id: 'MATRIX_COLLAPSE',
-        x: BASE_R * 6.45,
+        x: BASE_R * 6.05,
         y: BASE_R * 1.45,
         w: BASE_R * 3.8,
         h: BASE_R * 0.52
@@ -1510,7 +1547,7 @@
 
     if (isWideScreen()) {
       const sector = SECTORS[activeSectorIdx];
-      const rx = BASE_R * 6.45;
+      const rx = BASE_R * 6.05;
       ctx.fillStyle = T.textSecondary;
       ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
@@ -1532,10 +1569,10 @@
     ctx.restore();
   }
 
-  // --- OPERATOR LOGIN & HUB MENU HEX-CELL BUTTONS ---
+  // --- OPERATOR LOGIN & HUB MENU HEX-CELL BARS ---
   function getLoginStripsWorld() {
     if (isWideScreen()) {
-      const cx = BASE_R * 6.0;
+      const cx = BASE_R * 6.05;
       const stripW = BASE_R * 5.0;
       const stripH = BASE_R * 0.58;
       const gapY = BASE_R * 0.74;
@@ -1565,7 +1602,7 @@
     ctx.save();
     ctx.globalAlpha = sm;
 
-    const headerX = isWideScreen() ? BASE_R * 6.0 : 0;
+    const headerX = isWideScreen() ? BASE_R * 6.05 : 0;
     const headerY1 = isWideScreen() ? -BASE_R * 1.65 : -BASE_R * 3.22;
     const headerY2 = isWideScreen() ? -BASE_R * 1.32 : -BASE_R * 2.88;
 
@@ -1681,15 +1718,15 @@
     ctx.restore();
   }
 
-  // --- DRAW: SPLIT-HEX SAFETY INTERLOCK DIALOGUE ---
-  function getSplitDialogueButtons() {
-    const btnW = BASE_R * 2.05;
-    const btnH = BASE_R * 0.54;
-    const y = BASE_R * 0.85;
+  // --- DRAW: CLOSED HEX SAFETY INTERLOCK DIALOGUE ---
+  function getDialogueButtons() {
+    const btnW = BASE_R * 1.85;
+    const btnH = BASE_R * 0.52;
+    const y = BASE_R * 0.92;
     return [
       {
         id: 'DLG_CANCEL',
-        x: -BASE_R * 1.15,
+        x: -BASE_R * 1.02,
         y,
         w: btnW,
         h: btnH,
@@ -1698,7 +1735,7 @@
       },
       {
         id: 'DLG_CONFIRM',
-        x: BASE_R * 1.15,
+        x: BASE_R * 1.02,
         y,
         w: btnW,
         h: btnH,
@@ -1708,31 +1745,34 @@
     ];
   }
 
-  function drawSplitHexDialogue() {
+  function drawClosedHexDialogue() {
     if (appState === 'SHUTDOWN' || appState === 'OFFLINE') return;
-    const sm = splitMorph.val;
-    if (sm <= 0.05 || !dialogueContext) return;
+    const dm = dialogueMorph.val;
+    if (dm <= 0.05 || !dialogueContext) return;
 
+    const outerR = getModuleHexRadius();
     const z = camera.zoom.val;
-    ctx.save();
-    ctx.globalAlpha = sm;
 
+    ctx.save();
+    ctx.globalAlpha = dm;
+
+    const topY = -outerR * (SQRT3 * 0.5) - BASE_R * 0.65;
     ctx.fillStyle = T.faultColor;
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SAFETY INTERLOCK // CONFIRM EXECUTION', 0, -BASE_R * 1.05);
+    ctx.fillText('SAFETY INTERLOCK // CONFIRM EXECUTION', 0, topY);
 
     ctx.fillStyle = T.textPrimary;
-    ctx.font = `700 ${BASE_R * 0.28}px "Segoe UI", sans-serif`;
-    ctx.fillText(dialogueContext.title, 0, -BASE_R * 0.65);
+    ctx.font = `700 ${BASE_R * 0.27}px "Segoe UI", sans-serif`;
+    ctx.fillText(dialogueContext.title, 0, -BASE_R * 0.78);
 
     ctx.fillStyle = T.textSecondary;
-    ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
-    ctx.fillText(dialogueContext.subtitle, 0, -BASE_R * 0.32);
+    ctx.font = `700 ${BASE_R * 0.14}px "Segoe UI", sans-serif`;
+    ctx.fillText(dialogueContext.subtitle, 0, -BASE_R * 0.36);
 
     const segCount = 6;
-    const totalW = BASE_R * 4.35;
+    const totalW = BASE_R * 3.8;
     const gap = 6;
     const segW = (totalW - gap * (segCount - 1)) / segCount;
     const segH = BASE_R * 0.22;
@@ -1746,10 +1786,10 @@
     }
 
     ctx.fillStyle = T.textPrimary;
-    ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
-    ctx.fillText('ARE YOU SURE YOU WANT TO PROCEED?', 0, BASE_R * 0.38);
+    ctx.font = `700 ${BASE_R * 0.14}px "Segoe UI", sans-serif`;
+    ctx.fillText('ARE YOU SURE YOU WANT TO PROCEED?', 0, BASE_R * 0.42);
 
-    getSplitDialogueButtons().forEach(b => {
+    getDialogueButtons().forEach(b => {
       drawHexCellButton(b.x, b.y, b.w, b.h, {
         fill: b.fill,
         centerText: b.label,
@@ -2093,7 +2133,7 @@
       }
       if (isWideScreen()) {
         const sector = SECTORS[activeSectorIdx];
-        const rx = BASE_R * 6.45;
+        const rx = BASE_R * 6.05;
         for (let idx = 0; idx < sector.items.length; idx++) {
           const iy = -BASE_R * 0.95 + idx * (BASE_R * 0.72);
           if (pointInHexCellRack(w.x, w.y, rx, iy, BASE_R * 4.5, BASE_R * 0.56)) {
@@ -2103,8 +2143,8 @@
       }
     }
 
-    if (appState === 'DIALOGUE' && splitMorph.val > 0.6) {
-      for (const b of getSplitDialogueButtons()) {
+    if (appState === 'DIALOGUE' && dialogueMorph.val > 0.6) {
+      for (const b of getDialogueButtons()) {
         if (pointInHexCellRack(w.x, w.y, b.x, b.y, b.w, b.h)) {
           return { id: b.id };
         }
@@ -2523,11 +2563,11 @@
     }
 
     if (appState === 'SHUTDOWN') {
-      // Step 1 (0.00s - 0.42s): Rotor shrinks & minimizes into the center cell
+      // Step 1 (0.00s - 0.42s): Rotor/badge minimizes into center cell
       shutdownStage1 = Math.min(1, stateTimer / 0.42);
-      // Step 2 (0.42s - 0.80s): Background disappears
+      // Step 2 (0.42s - 0.80s): Background honeycomb cells disappear
       shutdownStage2 = Math.max(0, Math.min(1, (stateTimer - 0.42) / 0.38));
-      // Step 3 (0.80s - 1.15s): Filled cell shrinks out to nothing, leaving blank screen
+      // Step 3 (0.80s - 1.15s): Filled center cell shrinks out to nothing, leaving blank screen
       shutdownStage3 = Math.max(0, Math.min(1, (stateTimer - 0.80) / 0.35));
 
       if (stateTimer >= 1.15) {
@@ -2549,7 +2589,7 @@
       stepSpring(lockUIAlpha, dt);
       stepSpring(rotorMorph, dt);
       stepSpring(moduleMorph, dt);
-      stepSpring(splitMorph, dt);
+      stepSpring(dialogueMorph, dt);
       stepSpring(matrixMorph, dt);
       stepSpring(segmentDivide, dt);
       stepSpring(rotorAngle, dt);
@@ -2579,7 +2619,7 @@
     drawMatrixHoneycombView();
     drawOperatorLoginLayer();
     drawHubMenuStrips();
-    drawSplitHexDialogue();
+    drawClosedHexDialogue();
     drawPrimaryHexContent();
 
     ctx.restore();
