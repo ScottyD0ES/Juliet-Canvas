@@ -129,13 +129,13 @@
     };
   }
 
-  function tileHash(col, row) {
-    const s = Math.sin(col * 127.1 + row * 311.7) * 43758.5453123;
+  function tileHash(col, row, salt = 0) {
+    const s = Math.sin((col + salt * 13.7) * 127.1 + (row - salt * 7.3) * 311.7) * 43758.5453123;
     return s - Math.floor(s);
   }
 
-  function tileHash2(col, row) {
-    const s = Math.sin(col * 269.5 + row * 183.3) * 19283.4123;
+  function tileHash2(col, row, salt = 0) {
+    const s = Math.sin((col - salt * 5.1) * 269.5 + (row + salt * 19.9) * 183.3) * 19283.4123;
     return s - Math.floor(s);
   }
 
@@ -308,10 +308,6 @@
   const topBarMorph = makeSpring(0, 155, 20);
   const statusBarProgress = makeSpring(0, 100, 18);
 
-  // Reverse-startup shutdown progression (0..1 per stage):
-  // Stage 1 (0.00s - 0.48s): Dial/enclosure collapses inward into a single cell nestled into the grid
-  // Stage 2 (0.48s - 0.86s): Minimized cell fades out into the grid background
-  // Stage 3 (0.86s - 1.32s): Background cells shrink and fade out to blank screen
   let shutdownStage1 = 0;
   let shutdownStage2 = 0;
   let shutdownStage3 = 0;
@@ -340,18 +336,32 @@
   let height = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+  // Rotation / layout re-evaluation seed so each orientation & content state produces a fresh organic clearance pattern
+  let layoutSeed = 1;
+  let lastOrientationIsLandscape = width >= height;
+
+  function bumpLayoutSeed(reason = '') {
+    layoutSeed = ((layoutSeed * 1664525 + 1013904223) % 999983) / 999983 + (width * 0.013 + height * 0.017);
+    if (reason) pushLog(reason);
+  }
+
   function isWideScreen() {
     return width >= height * 1.12 && width >= 620;
   }
 
-  // Non-mobile screen threshold (e.g., iPad / tablet / desktop)
   function isNonMobileScreen() {
     return isWideScreen() || Math.min(width, height) >= 540;
   }
 
+  function getDialScale() {
+    if (isWideScreen()) return 1.0;
+    if (isNonMobileScreen()) return 0.76;
+    return 1.0;
+  }
+
   function getModuleHexRadius() {
     if (isWideScreen()) return BASE_R * 3.15;
-    if (isNonMobileScreen()) return BASE_R * 2.45;
+    if (isNonMobileScreen()) return BASE_R * 2.4;
     return BASE_R * 3.25;
   }
 
@@ -368,15 +378,14 @@
       };
     }
     if (isNonMobileScreen()) {
-      // Compact non-mobile dial sits in upper area; stacked controls sit cleanly beneath it
       return {
         cx: 0,
-        startY: BASE_R * 2.55,
-        gapY: BASE_R * 0.66,
-        stripW: BASE_R * 4.6,
-        stripH: BASE_R * 0.52,
-        headerY1: -BASE_R * 2.75,
-        headerY2: -BASE_R * 2.42
+        startY: BASE_R * 2.38,
+        gapY: BASE_R * 0.64,
+        stripW: BASE_R * 4.55,
+        stripH: BASE_R * 0.50,
+        headerY1: -BASE_R * 2.68,
+        headerY2: -BASE_R * 2.35
       };
     }
     return {
@@ -403,10 +412,10 @@
     if (isNonMobileScreen()) {
       return {
         cx: 0,
-        startY: BASE_R * 2.65,
-        gapY: BASE_R * 0.66,
-        stripW: BASE_R * 4.75,
-        stripH: BASE_R * 0.52
+        startY: BASE_R * 2.45,
+        gapY: BASE_R * 0.64,
+        stripW: BASE_R * 4.65,
+        stripH: BASE_R * 0.50
       };
     }
     return {
@@ -418,80 +427,163 @@
     };
   }
 
-  // Asymmetric, fragmented eroded aperture footprint
-  function getApertureFootprint() {
+  // --- DYNAMIC CONTENT OCCUPANCY & PROBABILISTIC EROSION ---
+  function collectOccupiedBoxes() {
+    const boxes = [];
+    const dialScale = getDialScale();
+
     if (
       appState === 'OFFLINE' ||
       appState === 'QUEUE_TILES' ||
       appState === 'QUEUE_FIELD' ||
       appState === 'QUEUE_READY' ||
-      appState === 'LOCK_SCREEN'
+      appState === 'LOCK_SCREEN' ||
+      appState === 'SHUTDOWN'
     ) {
-      return null;
+      return boxes;
     }
 
-    const isShuttingDown = appState === 'SHUTDOWN';
-    const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
+    const rm = rotorMorph.val;
+    const modM = moduleMorph.val;
+    const dlgM = dialogueMorph.val;
+    const matM = matrixMorph.val;
+    const sm = stripsMorph.val;
+    const focus = Math.max(modM, dlgM);
 
-    // Once stage 1 finishes, dial has collapsed into the single center cell nestled in the grid
-    if (isShuttingDown && s1 >= 0.999) {
-      return null;
+    // 1. Central hex rotor / module / dialogue footprint
+    if (rm > 0.02 || focus > 0.02) {
+      const baseR = BASE_R * (1 + 2.0 * Math.max(0.05, rm)) * dialScale;
+      const modR = getModuleHexRadius();
+      const r = baseR + (modR - baseR) * focus;
+      boxes.push({
+        cx: 0,
+        cy: 0,
+        halfW: r * 1.04,
+        halfH: r * (SQRT3 * 0.5) * 1.05,
+        weight: 1.0
+      });
     }
 
-    const rm = isShuttingDown
-      ? shutdownStartRotorMorph * (1 - s1)
-      : rotorMorph.val;
-    const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
-    const dlgM = isShuttingDown ? shutdownStartDialogueMorph * (1 - s1) : dialogueMorph.val;
-    const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
-
-    if (rm <= 0.02 && modM <= 0.02 && dlgM <= 0.02 && matM <= 0.02) {
-      return null;
-    }
-
-    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
-    const baseRingR = BASE_R * (1 + 2.0 * Math.max(0.05, rm)) * dialScale;
-    const modR = getModuleHexRadius();
-    const activeFocus = Math.max(modM, dlgM);
-    let mainR = baseRingR + (modR - baseRingR) * activeFocus;
-
-    if (matM > 0.02) {
-      mainR = Math.max(mainR, BASE_R * (3.4 * matM) * dialScale);
-    }
-    if (isShuttingDown) {
-      mainR = mainR * (1 - s1) + CELL_R * 1.05 * s1;
-    }
-
-    const ap = Math.max(0, apertureOpen.val) * (1 - s1);
-    const pad = CELL_R * (0.65 + 1.05 * ap);
-
-    let rail = null;
-    if (!isShuttingDown && isWideScreen() && (appState === 'HUB' || appState === 'OPERATOR_LOGIN' || appState === 'MATRIX_VIEW')) {
-      const railAlpha = Math.max(stripsMorph.val, matM);
-      if (railAlpha > 0.05) {
-        rail = {
-          cx: BASE_R * 6.05,
-          cy: 0,
-          halfW: BASE_R * 2.75 * railAlpha,
-          halfH: BASE_R * 1.55 * railAlpha,
-          pad: CELL_R * 0.85
-        };
+    // 2. Stacked login strips + header space
+    if (appState === 'OPERATOR_LOGIN' && sm > 0.04) {
+      const a = getLoginStackAnchor();
+      const totalStackH = a.gapY * 2.45 + a.stripH;
+      const stackCenterY = a.startY + a.gapY * 1.0;
+      boxes.push({
+        cx: a.cx,
+        cy: stackCenterY,
+        halfW: a.stripW * 0.54 * sm,
+        halfH: totalStackH * 0.52 * sm,
+        weight: 0.92
+      });
+      if (!isWideScreen()) {
+        boxes.push({
+          cx: a.cx,
+          cy: (a.headerY1 + a.headerY2) * 0.5,
+          halfW: BASE_R * 2.5 * sm,
+          halfH: BASE_R * 0.42 * sm,
+          weight: 0.72
+        });
       }
     }
 
+    // 3. Stacked hub strips
+    if (appState === 'HUB' && sm > 0.04) {
+      const a = getHubStackAnchor();
+      const totalStackH = a.gapY * 2.2 + a.stripH;
+      const stackCenterY = a.startY + a.gapY * 1.0;
+      boxes.push({
+        cx: a.cx,
+        cy: stackCenterY,
+        halfW: a.stripW * 0.54 * sm,
+        halfH: totalStackH * 0.52 * sm,
+        weight: 0.92
+      });
+    }
+
+    // 4. Matrix 6-node cluster & collapse bar
+    if (matM > 0.04) {
+      const sc = !isWideScreen() && isNonMobileScreen() ? 0.85 : 1.0;
+      const spanR = BASE_R * 3.15 * sc * matM;
+      boxes.push({
+        cx: 0,
+        cy: 0,
+        halfW: spanR * 1.05,
+        halfH: spanR * 1.05,
+        weight: 0.95
+      });
+      const bar = getMatrixCollapseBar();
+      boxes.push({
+        cx: bar.x,
+        cy: bar.y,
+        halfW: bar.w * 0.55 * matM,
+        halfH: bar.h * 0.65 * matM,
+        weight: 0.78
+      });
+    }
+
+    return boxes;
+  }
+
+  function shouldErodeCell(col, row, pos, h1, h2) {
+    const boxes = collectOccupiedBoxes();
+    if (!boxes.length) return { erode: false, alpha: 1 };
+
+    const ap = Math.max(0, apertureOpen.val);
+    const baseClearance = CELL_R * (0.48 + 0.78 * ap);
+
+    // Deterministic-yet-varied per-orientation & per-cell stochastic clearance
+    const angGlobal = Math.atan2(pos.y, pos.x);
+    const directionalBias =
+      Math.sin(angGlobal * 2.0 + layoutSeed * 6.28) * (CELL_R * 0.52) +
+      Math.cos(angGlobal * 3.0 - layoutSeed * 4.17) * (CELL_R * 0.36);
+
+    let maxInfluence = 0;
+
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (b.halfW <= 2 || b.halfH <= 2) continue;
+
+      const dx = Math.abs(pos.x - b.cx) - b.halfW;
+      const dy = Math.abs(pos.y - b.cy) - b.halfH;
+      const outsideDist = Math.hypot(Math.max(0, dx), Math.max(0, dy));
+      const insidePen = Math.min(0, Math.max(dx, dy));
+      const signedEdge = outsideDist + insidePen;
+
+      const cellNoise =
+        (h1 - 0.5) * (CELL_R * 1.35) +
+        (h2 - 0.5) * (CELL_R * 0.85) +
+        directionalBias;
+
+      const effectiveThreshold = (baseClearance + cellNoise) * b.weight;
+      if (signedEdge < effectiveThreshold) {
+        const pressure = Math.max(0, Math.min(1, (effectiveThreshold - signedEdge) / (CELL_R * 1.4)));
+        if (pressure > maxInfluence) maxInfluence = pressure;
+      }
+    }
+
+    if (maxInfluence <= 0.01) {
+      return { erode: false, alpha: 1 };
+    }
+
+    // Space-driven probabilistic retention: cells near the outer boundary have a randomized chance to stay as isolated stepping stones
+    const keepChance = Math.max(0, (1 - maxInfluence) * 0.42 + (h1 * h2) * 0.14);
+    const roll = tileHash(col, row, Math.floor(layoutSeed * 100));
+
+    if (maxInfluence > 0.78 || roll > keepChance) {
+      return { erode: true, alpha: 0 };
+    }
+
     return {
-      cx: 0,
-      cy: 0,
-      radius: mainR + pad,
-      rail
+      erode: false,
+      alpha: Math.max(0.35, Math.min(0.88, 0.4 + keepChance))
     };
   }
 
   function updateCameraTargets(immediate = false) {
     const portraitZoom = width / (BASE_R * 6.55);
     const wideZoom = Math.min(height / (BASE_R * 7.6), width / (BASE_R * 14.2));
-    // Non-mobile portrait (like iPad) keeps desktop-style compact proportion rather than blowing up full-width
-    const nonMobilePortraitZoom = Math.min(height / (BASE_R * 10.6), width / (BASE_R * 8.4));
+    const nonMobilePortraitZoom = Math.min(height / (BASE_R * 10.7), width / (BASE_R * 8.4));
     const baseZoom = isWideScreen()
       ? wideZoom
       : isNonMobileScreen()
@@ -526,7 +618,7 @@
         tz = baseZoom * 0.96;
       } else if (isNonMobileScreen()) {
         tx = 0;
-        ty = BASE_R * 0.55;
+        ty = BASE_R * 0.42;
         tz = baseZoom;
       } else {
         tx = 0;
@@ -581,9 +673,20 @@
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const nowLandscape = width >= height;
+    if (nowLandscape !== lastOrientationIsLandscape) {
+      lastOrientationIsLandscape = nowLandscape;
+      bumpLayoutSeed(nowLandscape ? 'ROTATE // LANDSCAPE LATTICE' : 'ROTATE // PORTRAIT LATTICE');
+    } else {
+      bumpLayoutSeed();
+    }
+
     updateCameraTargets(true);
   }
+
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 60));
 
   function screenToWorld(sx, sy) {
     const z = camera.zoom.val;
@@ -597,6 +700,7 @@
   function enterState(next) {
     appState = next;
     stateTimer = 0;
+    bumpLayoutSeed();
 
     if (next === 'QUEUE_TILES') {
       shutdownStage1 = 0;
@@ -755,7 +859,6 @@
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
 
-      // Ensure full grid is present behind the collapsing dial in reverse of startup
       snapSpring(tilePopProgress, 1);
       snapSpring(tileTessellation, 1);
 
@@ -828,6 +931,7 @@
     rotorAngle.target = finalAngle;
     innerDotsAngle.target = finalAngle;
     activeSectorIdx = targetIdx;
+    bumpLayoutSeed();
     pushLog(`DETENT // ${SECTORS[targetIdx].label}`);
   }
 
@@ -977,13 +1081,10 @@
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
     const flushTileR = CELL_R - 0.55 / z;
-    const footprint = !isShuttingDown ? getApertureFootprint() : null;
 
-    const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
     const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
     const s3 = isShuttingDown ? easeStepInOut(shutdownStage3) : 0;
 
-    // Stage 3: remaining honeycomb background cells shrink and fade out to blank screen
     const bgCellScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
     const bgCellAlpha = isShuttingDown ? Math.max(0, 1 - s3) : 1;
 
@@ -994,10 +1095,6 @@
         const h1 = tileHash(col, row);
         const h2 = tileHash2(col, row);
 
-        // During SHUTDOWN:
-        // Stage 1: Dial collapses down into this single center cell (0,0) nestled in the grid
-        // Stage 2: Minimized cell fades out into the grid background
-        // Stage 3: Grid background cells shrink and fade out to blank screen
         if (isCenterCell && isShuttingDown) {
           const cellAlpha = Math.max(0, 1 - s2);
           if (cellAlpha <= 0.005) continue;
@@ -1022,41 +1119,12 @@
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
-        // Asymmetric, fragmented cell-by-cell erosion
-        let cellVisible = true;
         let edgeAlpha = 1;
-        if (footprint) {
-          const dx = pos.x - footprint.cx;
-          const dy = pos.y - footprint.cy;
-          const dist = Math.hypot(dx, dy);
-          const ang = Math.atan2(dy, dx);
-
-          const asymWave =
-            Math.sin(ang * 2.0 + 0.75) * (CELL_R * 0.72) +
-            Math.cos(ang * 3.0 - 1.15) * (CELL_R * 0.55) +
-            Math.sin(ang * 5.0 + 2.1) * (CELL_R * 0.32);
-
-          const cellFragmentJitter = (h1 - 0.48) * (CELL_R * 1.45) + (h2 - 0.5) * (CELL_R * 0.85);
-          let signedDist = dist - (footprint.radius + asymWave + cellFragmentJitter);
-
-          if (footprint.rail && footprint.rail.halfW > 4) {
-            const dxRail = Math.max(0, Math.abs(pos.x - footprint.rail.cx) - footprint.rail.halfW);
-            const dyRail = Math.max(0, Math.abs(pos.y - footprint.rail.cy) - footprint.rail.halfH);
-            const railJitter = (h2 - 0.45) * (CELL_R * 1.15);
-            const dRail = Math.hypot(dxRail, dyRail) - (footprint.rail.pad + railJitter);
-            signedDist = Math.min(signedDist, dRail);
-          }
-
-          if (signedDist < 0) {
-            if (signedDist > -CELL_R * 0.45 && h1 > 0.84 && h2 > 0.65) {
-              edgeAlpha = 0.72;
-            } else {
-              cellVisible = false;
-            }
-          }
+        if (!isShuttingDown) {
+          const decision = shouldErodeCell(col, row, pos, h1, h2);
+          if (decision.erode) continue;
+          edgeAlpha = decision.alpha;
         }
-
-        if (!cellVisible) continue;
 
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
@@ -1182,7 +1250,7 @@
   // --- IN-FRAME ROTOR DIAL BUTTONS ---
   function getRotorFrameButtons() {
     if (appState !== 'HUB' || rotorMorph.val < 0.8 || segmentDivide.val < 0.8) return [];
-    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+    const dialScale = getDialScale();
     const outerR = BASE_R * 3 * dialScale;
     const apothem = outerR * (SQRT3 * 0.5);
     const btnW = BASE_R * 2.25 * dialScale;
@@ -1251,7 +1319,6 @@
     const isShuttingDown = appState === 'SHUTDOWN';
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
 
-    // Once stage 1 finishes, dial has collapsed into the single center cell (0,0)
     if (isShuttingDown && s1 >= 0.999) return;
 
     const rm = isShuttingDown
@@ -1260,7 +1327,7 @@
     if (!isShuttingDown && rm <= 0.01) return;
 
     const z = camera.zoom.val;
-    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+    const dialScale = getDialScale();
 
     const div = isShuttingDown
       ? shutdownStartSegmentDivide * (1 - s1)
@@ -1644,7 +1711,6 @@
     const z = camera.zoom.val;
     const nodes = getMatrixHexNodes();
     const sc = !isWideScreen() && isNonMobileScreen() ? 0.85 : 1.0;
-    const coreR = BASE_R * 1.45 * sc;
 
     ctx.save();
     ctx.globalAlpha = mm;
@@ -2299,7 +2365,7 @@
     }
 
     if (appState === 'HUB' && rotorMorph.val > 0.75) {
-      const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+      const dialScale = getDialScale();
       const dist = Math.hypot(w.x, w.y);
       const outerR = BASE_R * 3 * dialScale;
       const innerR = outerR * (1 - 0.195);
@@ -2429,6 +2495,7 @@
         rotorAngle.target = snapped;
         innerDotsAngle.target = snapped;
         syncActiveSectorFromAngle(snapped);
+        bumpLayoutSeed();
         pushLog(`DETENT // ${SECTORS[activeSectorIdx].label}`);
 
         if (appState === 'MODULE_VIEW' && activeModule && activeModule.module === 'CHRONOGRAPH' && prevIdx !== activeSectorIdx) {
@@ -2473,6 +2540,7 @@
         triggerQuickNotice('FAULT CLEARED BY ROTOR PULSE');
       } else {
         apertureOpen.target = 1.25;
+        bumpLayoutSeed();
         triggerQuickNotice(`PULSE // ${SECTORS[activeSectorIdx].label} NOMINAL`);
       }
       return;
@@ -2659,11 +2727,8 @@
     }
 
     if (appState === 'SHUTDOWN') {
-      // Stage 1 (0.00s - 0.48s): Dial collapses down into a minimized cell nestled in the grid
       shutdownStage1 = Math.min(1, stateTimer / 0.48);
-      // Stage 2 (0.48s - 0.86s): Minimized cell fades out into the grid background
       shutdownStage2 = Math.max(0, Math.min(1, (stateTimer - 0.48) / 0.38));
-      // Stage 3 (0.86s - 1.32s): Background cells shrink and fade out to blank screen
       shutdownStage3 = Math.max(0, Math.min(1, (stateTimer - 0.86) / 0.46));
 
       if (stateTimer >= 1.32) {
