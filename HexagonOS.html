@@ -39,9 +39,9 @@
   const THEMES = {
     LIGHT: {
       bg: '#FFFFFF',
-      tileFill: '#F4F6F8',
-      tileHoverFill: '#ECEFF3',
-      tileSeam: '#E1E5EB',
+      tileFill: '#F2F4F7',
+      tileHoverFill: '#E6EAF0',
+      tileSeam: '#DFE4EB',
       tileShadow: 'rgba(18, 22, 28, 0.09)',
       textPrimary: '#1A1D21',
       textSecondary: '#666D77',
@@ -116,20 +116,26 @@
 
   // --- WORLD LATTICE GEOMETRY ---
   const BASE_R = 60;
+  const CELL_R = 23;
   const SQRT3 = Math.sqrt(3);
-  const HEX_H = BASE_R * SQRT3;
-  const COL_STEP = BASE_R * 1.5;
-  const ROW_STEP = HEX_H;
+  const CELL_H = CELL_R * SQRT3;
+  const CELL_COL_STEP = CELL_R * 1.5;
+  const CELL_ROW_STEP = CELL_H;
 
-  function axialToWorld(col, row) {
+  function cellAxialToWorld(col, row) {
     return {
-      x: col * COL_STEP,
-      y: row * ROW_STEP + (Math.abs(col) % 2 === 1 ? ROW_STEP * 0.5 : 0)
+      x: col * CELL_COL_STEP,
+      y: row * CELL_ROW_STEP + (Math.abs(col) % 2 === 1 ? CELL_ROW_STEP * 0.5 : 0)
     };
   }
 
   function tileHash(col, row) {
     const s = Math.sin(col * 127.1 + row * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+
+  function tileHash2(col, row) {
+    const s = Math.sin(col * 269.5 + row * 183.3) * 19283.4123;
     return s - Math.floor(s);
   }
 
@@ -252,7 +258,6 @@
     pushLog(text);
   }
 
-  // --- STEP PROGRESSION EASING ---
   function easeStepInOut(t) {
     const c = Math.max(0, Math.min(1, t));
     return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
@@ -303,10 +308,10 @@
   const topBarMorph = makeSpring(0, 155, 20);
   const statusBarProgress = makeSpring(0, 100, 18);
 
-  // Explicit 3-stage shutdown progression (0..1 per stage)
-  // Stage 1 (0.00 -> 0.42): Rotor/badge minimizes into the center cell
-  // Stage 2 (0.42 -> 0.80): Background honeycomb cells disappear
-  // Stage 3 (0.80 -> 1.15): Filled center cell shrinks out to nothing, leaving blank screen
+  // Reverse-startup shutdown progression (0..1 per stage):
+  // Stage 1 (0.00s - 0.48s): Dial/enclosure collapses inward into a single cell nestled into the grid
+  // Stage 2 (0.48s - 0.86s): Minimized cell fades out into the grid background
+  // Stage 3 (0.86s - 1.32s): Background cells shrink and fade out to blank screen
   let shutdownStage1 = 0;
   let shutdownStage2 = 0;
   let shutdownStage3 = 0;
@@ -314,8 +319,9 @@
   let shutdownStartModuleMorph = 0;
   let shutdownStartDialogueMorph = 0;
   let shutdownStartMatrixMorph = 0;
+  let shutdownStartSegmentDivide = 1;
 
-  const keyHome = axialToWorld(0, 3);
+  const keyHome = { x: 0, y: BASE_R * 2.8 };
   const keyTile = {
     x: makeSpring(keyHome.x, 220, 22),
     y: makeSpring(keyHome.y, 220, 22),
@@ -338,11 +344,81 @@
     return width >= height * 1.12 && width >= 620;
   }
 
-  function getModuleHexRadius() {
-    return isWideScreen() ? BASE_R * 3.15 : BASE_R * 3.25;
+  // Non-mobile screen threshold (e.g., iPad / tablet / desktop)
+  function isNonMobileScreen() {
+    return isWideScreen() || Math.min(width, height) >= 540;
   }
 
-  // Adaptive eroded aperture footprint (center + optional right rail in widescreen)
+  function getModuleHexRadius() {
+    if (isWideScreen()) return BASE_R * 3.15;
+    if (isNonMobileScreen()) return BASE_R * 2.45;
+    return BASE_R * 3.25;
+  }
+
+  function getLoginStackAnchor() {
+    if (isWideScreen()) {
+      return {
+        cx: BASE_R * 6.05,
+        startY: -BASE_R * 0.74,
+        gapY: BASE_R * 0.74,
+        stripW: BASE_R * 5.0,
+        stripH: BASE_R * 0.58,
+        headerY1: -BASE_R * 1.65,
+        headerY2: -BASE_R * 1.32
+      };
+    }
+    if (isNonMobileScreen()) {
+      // Compact non-mobile dial sits in upper area; stacked controls sit cleanly beneath it
+      return {
+        cx: 0,
+        startY: BASE_R * 2.55,
+        gapY: BASE_R * 0.66,
+        stripW: BASE_R * 4.6,
+        stripH: BASE_R * 0.52,
+        headerY1: -BASE_R * 2.75,
+        headerY2: -BASE_R * 2.42
+      };
+    }
+    return {
+      cx: 0,
+      startY: BASE_R * 4.05,
+      gapY: BASE_R * 0.70,
+      stripW: BASE_R * 5.05,
+      stripH: BASE_R * 0.56,
+      headerY1: -BASE_R * 3.22,
+      headerY2: -BASE_R * 2.88
+    };
+  }
+
+  function getHubStackAnchor() {
+    if (isWideScreen()) {
+      return {
+        cx: BASE_R * 6.05,
+        startY: -BASE_R * 0.75,
+        gapY: BASE_R * 0.75,
+        stripW: BASE_R * 5.25,
+        stripH: BASE_R * 0.58
+      };
+    }
+    if (isNonMobileScreen()) {
+      return {
+        cx: 0,
+        startY: BASE_R * 2.65,
+        gapY: BASE_R * 0.66,
+        stripW: BASE_R * 4.75,
+        stripH: BASE_R * 0.52
+      };
+    }
+    return {
+      cx: 0,
+      startY: BASE_R * 4.05,
+      gapY: BASE_R * 0.69,
+      stripW: BASE_R * 5.25,
+      stripH: BASE_R * 0.56
+    };
+  }
+
+  // Asymmetric, fragmented eroded aperture footprint
   function getApertureFootprint() {
     if (
       appState === 'OFFLINE' ||
@@ -356,14 +432,14 @@
 
     const isShuttingDown = appState === 'SHUTDOWN';
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
-    const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
 
+    // Once stage 1 finishes, dial has collapsed into the single center cell nestled in the grid
     if (isShuttingDown && s1 >= 0.999) {
       return null;
     }
 
     const rm = isShuttingDown
-      ? shutdownStartRotorMorph * (1 - s1) + 0.15 * s1
+      ? shutdownStartRotorMorph * (1 - s1)
       : rotorMorph.val;
     const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
     const dlgM = isShuttingDown ? shutdownStartDialogueMorph * (1 - s1) : dialogueMorph.val;
@@ -373,20 +449,21 @@
       return null;
     }
 
-    const baseRingR = BASE_R * (1 + 2.0 * Math.max(0.15, rm));
+    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+    const baseRingR = BASE_R * (1 + 2.0 * Math.max(0.05, rm)) * dialScale;
     const modR = getModuleHexRadius();
     const activeFocus = Math.max(modM, dlgM);
     let mainR = baseRingR + (modR - baseRingR) * activeFocus;
 
     if (matM > 0.02) {
-      mainR = Math.max(mainR, BASE_R * (3.4 * matM));
+      mainR = Math.max(mainR, BASE_R * (3.4 * matM) * dialScale);
     }
     if (isShuttingDown) {
-      mainR = mainR * (1 - s1) + BASE_R * 0.85 * s1;
+      mainR = mainR * (1 - s1) + CELL_R * 1.05 * s1;
     }
 
-    const ap = Math.max(0, apertureOpen.val) * (1 - s2);
-    const pad = BASE_R * (0.34 + 0.44 * ap);
+    const ap = Math.max(0, apertureOpen.val) * (1 - s1);
+    const pad = CELL_R * (0.65 + 1.05 * ap);
 
     let rail = null;
     if (!isShuttingDown && isWideScreen() && (appState === 'HUB' || appState === 'OPERATOR_LOGIN' || appState === 'MATRIX_VIEW')) {
@@ -395,9 +472,9 @@
         rail = {
           cx: BASE_R * 6.05,
           cy: 0,
-          halfW: BASE_R * 2.95 * railAlpha,
-          halfH: BASE_R * 1.95 * railAlpha,
-          pad: BASE_R * 0.36
+          halfW: BASE_R * 2.75 * railAlpha,
+          halfH: BASE_R * 1.55 * railAlpha,
+          pad: CELL_R * 0.85
         };
       }
     }
@@ -413,7 +490,13 @@
   function updateCameraTargets(immediate = false) {
     const portraitZoom = width / (BASE_R * 6.55);
     const wideZoom = Math.min(height / (BASE_R * 7.6), width / (BASE_R * 14.2));
-    const baseZoom = isWideScreen() ? wideZoom : portraitZoom;
+    // Non-mobile portrait (like iPad) keeps desktop-style compact proportion rather than blowing up full-width
+    const nonMobilePortraitZoom = Math.min(height / (BASE_R * 10.6), width / (BASE_R * 8.4));
+    const baseZoom = isWideScreen()
+      ? wideZoom
+      : isNonMobileScreen()
+      ? nonMobilePortraitZoom
+      : portraitZoom;
 
     let tx = 0;
     let ty = 0;
@@ -431,17 +514,20 @@
     ) {
       tx = 0;
       ty = 0;
-      tz = baseZoom * 0.96;
+      tz = baseZoom * (isNonMobileScreen() && !isWideScreen() ? 1.0 : 0.96);
     } else if (appState === 'LOCK_SCREEN') {
       tx = 0;
-      ty = isWideScreen() ? BASE_R * 0.55 : BASE_R * 1.15;
+      ty = isWideScreen() ? BASE_R * 0.55 : isNonMobileScreen() ? BASE_R * 0.7 : BASE_R * 1.15;
       tz = baseZoom * 0.96;
     } else if (appState === 'OPERATOR_LOGIN' || appState === 'HUB') {
       if (isWideScreen()) {
-        // Left-offset framing so beveled rotor ring sits cleanly on left and hex bar rail on right
         tx = BASE_R * 2.25;
         ty = 0;
         tz = baseZoom * 0.96;
+      } else if (isNonMobileScreen()) {
+        tx = 0;
+        ty = BASE_R * 0.55;
+        tz = baseZoom;
       } else {
         tx = 0;
         ty = BASE_R * 0.85;
@@ -452,6 +538,10 @@
         tx = BASE_R * 2.35;
         ty = BASE_R * 0.1;
         tz = Math.min(height / (BASE_R * 9.8), width / (BASE_R * 15.8));
+      } else if (isNonMobileScreen()) {
+        tx = 0;
+        ty = BASE_R * 0.25;
+        tz = Math.min(height / (BASE_R * 11.4), width / (BASE_R * 9.8));
       } else {
         tx = 0;
         ty = BASE_R * 0.35;
@@ -462,6 +552,10 @@
         tx = 0;
         ty = BASE_R * 0.12;
         tz = Math.min(height / (BASE_R * 8.6), width / (BASE_R * 14.2));
+      } else if (isNonMobileScreen()) {
+        tx = 0;
+        ty = BASE_R * 0.1;
+        tz = Math.min(height / (BASE_R * 9.6), width / (BASE_R * 8.4));
       } else {
         tx = 0;
         ty = BASE_R * 0.12;
@@ -660,18 +754,22 @@
       dialogueMorph.target = 0;
       innerDotsScale.target = 0;
       topBarMorph.target = 0;
-      segmentDivide.target = 0;
+
+      // Ensure full grid is present behind the collapsing dial in reverse of startup
+      snapSpring(tilePopProgress, 1);
+      snapSpring(tileTessellation, 1);
 
       shutdownStage1 = 0;
       shutdownStage2 = 0;
       shutdownStage3 = 0;
-      shutdownStartRotorMorph = Math.max(0.2, rotorMorph.val);
+      shutdownStartRotorMorph = Math.max(0.25, rotorMorph.val);
       shutdownStartModuleMorph = moduleMorph.val;
       shutdownStartDialogueMorph = dialogueMorph.val;
       shutdownStartMatrixMorph = matrixMorph.val;
+      shutdownStartSegmentDivide = segmentDivide.val;
 
-      updateCameraTargets(true);
-      pushLog('POWER SHUTDOWN // STEP 1: ROTOR TO CELL');
+      updateCameraTargets(false);
+      pushLog('POWER SHUTDOWN // COLLAPSING TO GRID CELL');
       return;
     } else if (next === 'OFFLINE') {
       activeModule = null;
@@ -806,7 +904,6 @@
 
     const r = h / SQRT3;
     const capTipX = r;
-    const capFaceX = r * 0.5;
     const halfSpan = Math.max(capTipX, w * 0.5);
 
     ctx.save();
@@ -860,7 +957,7 @@
     ctx.restore();
   }
 
-  // --- DRAW: ERODED HONEYCOMB LATTICE & STEP SHUTDOWN ---
+  // --- DRAW: DENSE FRAGMENTED HONEYCOMB LATTICE & REVERSE-STARTUP SHUTDOWN ---
   function drawFilledTileSubstrate() {
     if (appState === 'OFFLINE') return;
 
@@ -873,95 +970,111 @@
     const tl = screenToWorld(0, 0);
     const br = screenToWorld(width, height);
 
-    const minCol = Math.floor(tl.x / COL_STEP) - 2;
-    const maxCol = Math.ceil(br.x / COL_STEP) + 2;
-    const minRow = Math.floor(tl.y / ROW_STEP) - 2;
-    const maxRow = Math.ceil(br.y / ROW_STEP) + 2;
+    const minCol = Math.floor(tl.x / CELL_COL_STEP) - 2;
+    const maxCol = Math.ceil(br.x / CELL_COL_STEP) + 2;
+    const minRow = Math.floor(tl.y / CELL_ROW_STEP) - 2;
+    const maxRow = Math.ceil(br.y / CELL_ROW_STEP) + 2;
 
     const pw = pointerScreen.active ? screenToWorld(pointerScreen.x, pointerScreen.y) : { x: 99999, y: 99999 };
-    const flushTileR = BASE_R - 0.6 / z;
+    const flushTileR = CELL_R - 0.55 / z;
     const footprint = !isShuttingDown ? getApertureFootprint() : null;
-    const erosionBand = BASE_R * 0.62;
 
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
     const s2 = isShuttingDown ? easeStepInOut(shutdownStage2) : 0;
     const s3 = isShuttingDown ? easeStepInOut(shutdownStage3) : 0;
 
-    const bgScale = isShuttingDown ? Math.max(0, 1 - s2) : 1;
-    const centerScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
+    // Stage 3: remaining honeycomb background cells shrink and fade out to blank screen
+    const bgCellScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
+    const bgCellAlpha = isShuttingDown ? Math.max(0, 1 - s3) : 1;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
         const isCenterCell = col === 0 && row === 0;
-        const pos = axialToWorld(col, row);
-        const h = tileHash(col, row);
+        const pos = cellAxialToWorld(col, row);
+        const h1 = tileHash(col, row);
+        const h2 = tileHash2(col, row);
 
+        // During SHUTDOWN:
+        // Stage 1: Dial collapses down into this single center cell (0,0) nestled in the grid
+        // Stage 2: Minimized cell fades out into the grid background
+        // Stage 3: Grid background cells shrink and fade out to blank screen
         if (isCenterCell && isShuttingDown) {
-          if (centerScale <= 0.005) continue;
-          const cellR = flushTileR * (0.76 + 0.24 * s1) * centerScale;
-          if (cellR <= 0.25) continue;
+          const cellAlpha = Math.max(0, 1 - s2);
+          if (cellAlpha <= 0.005) continue;
 
+          const cellR = flushTileR * (1 - s3 * 0.85);
           ctx.save();
           ctx.translate(pos.x, pos.y);
+          ctx.globalAlpha = cellAlpha;
           traceFlatHex(0, 0, cellR);
-          ctx.fillStyle = s1 > 0.72 ? T.bevelReturnOuter : T.keyFill;
+          ctx.fillStyle = T.keyFill;
           ctx.fill();
-          ctx.lineWidth = 1.2 / z;
-          ctx.strokeStyle = s1 > 0.72 ? T.bevelReturnInner : T.tileSeam;
+          ctx.lineWidth = 1.0 / z;
+          ctx.strokeStyle = T.tileSeam;
           ctx.stroke();
           ctx.restore();
           continue;
         }
 
-        if (isShuttingDown && bgScale <= 0.005) continue;
+        if (isShuttingDown && (bgCellAlpha <= 0.005 || bgCellScale <= 0.005)) continue;
 
-        const threshold = h * 0.68;
+        const threshold = h1 * 0.68;
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
 
-        // Eroded cell clearance: cell-by-cell stepped erosion around active focus & optional right rail
-        let erodeFactor = 1;
+        // Asymmetric, fragmented cell-by-cell erosion
+        let cellVisible = true;
+        let edgeAlpha = 1;
         if (footprint) {
-          const dMain = Math.hypot(pos.x - footprint.cx, pos.y - footprint.cy) - footprint.radius;
-          let signedDist = dMain;
+          const dx = pos.x - footprint.cx;
+          const dy = pos.y - footprint.cy;
+          const dist = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+
+          const asymWave =
+            Math.sin(ang * 2.0 + 0.75) * (CELL_R * 0.72) +
+            Math.cos(ang * 3.0 - 1.15) * (CELL_R * 0.55) +
+            Math.sin(ang * 5.0 + 2.1) * (CELL_R * 0.32);
+
+          const cellFragmentJitter = (h1 - 0.48) * (CELL_R * 1.45) + (h2 - 0.5) * (CELL_R * 0.85);
+          let signedDist = dist - (footprint.radius + asymWave + cellFragmentJitter);
 
           if (footprint.rail && footprint.rail.halfW > 4) {
             const dxRail = Math.max(0, Math.abs(pos.x - footprint.rail.cx) - footprint.rail.halfW);
             const dyRail = Math.max(0, Math.abs(pos.y - footprint.rail.cy) - footprint.rail.halfH);
-            const dRail = Math.hypot(dxRail, dyRail) - footprint.rail.pad;
+            const railJitter = (h2 - 0.45) * (CELL_R * 1.15);
+            const dRail = Math.hypot(dxRail, dyRail) - (footprint.rail.pad + railJitter);
             signedDist = Math.min(signedDist, dRail);
           }
 
-          // Hash jitter erodes individual perimeter hex cells organically
-          const jitter = (h - 0.5) * BASE_R * 0.42;
-          const effDist = signedDist + jitter;
-
-          if (effDist < 0) continue;
-          if (effDist < erosionBand) {
-            const t = effDist / erosionBand;
-            erodeFactor = t * t * (3 - 2 * t);
+          if (signedDist < 0) {
+            if (signedDist > -CELL_R * 0.45 && h1 > 0.84 && h2 > 0.65) {
+              edgeAlpha = 0.72;
+            } else {
+              cellVisible = false;
+            }
           }
         }
 
-        if (erodeFactor <= 0.02) continue;
+        if (!cellVisible) continue;
 
         const spacedFactor = 0.76 + 0.24 * tess;
         const tileR = flushTileR * spacedFactor;
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
-        const hoverTile = !isShuttingDown && tess > 0.9 && pDist < BASE_R * 0.88;
-        const scalePulse = (0.72 + 0.28 * localPop) * (0.85 + 0.15 * erodeFactor) * bgScale;
+        const hoverTile = !isShuttingDown && tess > 0.9 && pDist < CELL_R * 0.92;
+        const scalePulse = (0.72 + 0.28 * localPop) * bgCellScale;
 
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.scale(scalePulse, scalePulse);
-        ctx.globalAlpha = localPop * erodeFactor * bgScale;
+        ctx.globalAlpha = localPop * edgeAlpha * bgCellAlpha;
 
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
         ctx.fill();
 
-        ctx.lineWidth = 1.2 / z;
+        ctx.lineWidth = 0.95 / z;
         ctx.strokeStyle = T.tileSeam;
         ctx.stroke();
 
@@ -976,17 +1089,17 @@
     if (vis <= 0.01) return;
 
     const z = camera.zoom.val;
-    const hoverScale = 1 + powerCellHover.val * 0.035;
+    const hoverScale = 1 + powerCellHover.val * 0.045;
 
     ctx.save();
     ctx.globalAlpha = vis;
     ctx.scale(hoverScale, hoverScale);
 
-    traceFlatHex(0, 0, BASE_R - 1.0 / z);
+    traceFlatHex(0, 0, CELL_R - 0.8 / z);
     ctx.fillStyle = T.keyFill;
     ctx.fill();
 
-    ctx.lineWidth = 1.2 / z;
+    ctx.lineWidth = 1.1 / z;
     ctx.strokeStyle = T.tileSeam;
     ctx.stroke();
 
@@ -1069,16 +1182,17 @@
   // --- IN-FRAME ROTOR DIAL BUTTONS ---
   function getRotorFrameButtons() {
     if (appState !== 'HUB' || rotorMorph.val < 0.8 || segmentDivide.val < 0.8) return [];
-    const outerR = BASE_R * 3;
+    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+    const outerR = BASE_R * 3 * dialScale;
     const apothem = outerR * (SQRT3 * 0.5);
-    const btnW = BASE_R * 2.25;
-    const btnH = BASE_R * 0.44;
-    const y = apothem + BASE_R * 0.56;
+    const btnW = BASE_R * 2.25 * dialScale;
+    const btnH = BASE_R * 0.44 * dialScale;
+    const y = apothem + BASE_R * 0.46;
 
     return [
       {
         id: 'ROTOR_FRAME_PULSE',
-        x: -BASE_R * 1.24,
+        x: -BASE_R * 1.18 * dialScale,
         y,
         w: btnW,
         h: btnH,
@@ -1087,7 +1201,7 @@
       },
       {
         id: 'ROTOR_FRAME_DIALOGUE',
-        x: BASE_R * 1.24,
+        x: BASE_R * 1.18 * dialScale,
         y,
         w: btnW,
         h: btnH,
@@ -1125,7 +1239,7 @@
       ctx.font = `700 ${BASE_R * 0.13}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(quickPulseBanner, 0, btns[0].y + BASE_R * 0.42);
+      ctx.fillText(quickPulseBanner, 0, btns[0].y + BASE_R * 0.36);
     }
     ctx.restore();
   }
@@ -1137,31 +1251,39 @@
     const isShuttingDown = appState === 'SHUTDOWN';
     const s1 = isShuttingDown ? easeStepInOut(shutdownStage1) : 0;
 
+    // Once stage 1 finishes, dial has collapsed into the single center cell (0,0)
     if (isShuttingDown && s1 >= 0.999) return;
 
     const rm = isShuttingDown
-      ? shutdownStartRotorMorph * (1 - s1) + 0.25 * s1
+      ? shutdownStartRotorMorph * (1 - s1)
       : rotorMorph.val;
-    if (rm <= 0.01) return;
+    if (!isShuttingDown && rm <= 0.01) return;
 
     const z = camera.zoom.val;
-    const div = isShuttingDown ? segmentDivide.val * (1 - s1) : segmentDivide.val;
+    const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
+
+    const div = isShuttingDown
+      ? shutdownStartSegmentDivide * (1 - s1)
+      : segmentDivide.val;
     const modM = isShuttingDown ? shutdownStartModuleMorph * (1 - s1) : moduleMorph.val;
     const dlgM = isShuttingDown ? shutdownStartDialogueMorph * (1 - s1) : dialogueMorph.val;
     const matM = isShuttingDown ? shutdownStartMatrixMorph * (1 - s1) : matrixMorph.val;
 
     const enclosureFocus = Math.max(modM, dlgM);
-    const centralAlpha = Math.min(1, rm * 1.4) * (1 - matM * 0.85) * (1 - s1);
+    const centralAlpha = isShuttingDown
+      ? Math.max(0, 1 - s1 * 1.1)
+      : Math.min(1, rm * 1.4) * (1 - matM * 0.85);
     if (centralAlpha <= 0.005) return;
 
     const targetModR = getModuleHexRadius();
-    const baseOuterR = BASE_R * (1 + 2.0 * rm);
-    const minCellR = BASE_R * 0.82;
+    const baseOuterR = BASE_R * (1 + 2.0 * rm) * dialScale;
     const rawOuterR = baseOuterR + (targetModR - baseOuterR) * enclosureFocus;
-    const outerR = isShuttingDown ? rawOuterR * (1 - s1) + minCellR * s1 : rawOuterR;
+    const outerR = isShuttingDown ? rawOuterR * (1 - s1) + CELL_R * s1 : rawOuterR;
 
     const baseBandRatio = 1.0 - 0.805 * rm;
-    const bandRatio = baseBandRatio * (1 - enclosureFocus * 0.44);
+    const bandRatio = isShuttingDown
+      ? baseBandRatio * (1 - s1) + 0.85 * s1
+      : baseBandRatio * (1 - enclosureFocus * 0.44);
     const bandW = outerR * bandRatio;
     const midR = outerR - bandW * 0.56;
     const innerR = outerR - bandW;
@@ -1173,7 +1295,6 @@
     ctx.save();
     ctx.globalAlpha = centralAlpha;
 
-    // Closed hex bay fill when expanded into MODULE_VIEW or DIALOGUE
     if (enclosureFocus > 0.05) {
       ctx.save();
       ctx.globalAlpha = centralAlpha * enclosureFocus;
@@ -1217,7 +1338,7 @@
       const isDetentActive = showLabels && div > 0.85 && activeSectorIdx === i;
       const isHovered = showLabels && div > 0.85 && hoveredHit === `ROTOR_SEG_${i}`;
 
-      const divideGap = div * (BASE_R * 0.022) * (1 - enclosureFocus * 0.85) * (1 - s1);
+      const divideGap = div * (BASE_R * 0.022 * dialScale) * (1 - enclosureFocus * 0.85) * (1 - s1);
       const ox = Math.cos(midAng) * divideGap;
       const oy = Math.sin(midAng) * divideGap;
 
@@ -1290,7 +1411,7 @@
           ctx.rotate(textAngle);
 
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = `700 ${BASE_R * 0.165}px "Segoe UI", sans-serif`;
+          ctx.font = `700 ${BASE_R * 0.165 * dialScale}px "Segoe UI", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(SECTORS[i].label, 0, 0);
@@ -1302,8 +1423,8 @@
 
     if (showLabels && rm > 0.9 && div > 0.8) {
       const triY = outerR * (SQRT3 * 0.5) + BASE_R * 0.04;
-      const triW = BASE_R * 0.14;
-      const triH = BASE_R * 0.09;
+      const triW = BASE_R * 0.14 * dialScale;
+      const triH = BASE_R * 0.09 * dialScale;
       ctx.beginPath();
       ctx.moveTo(0, triY);
       ctx.lineTo(-triW, triY + triH);
@@ -1315,8 +1436,8 @@
 
     const dm = innerDotsScale.val * (1 - enclosureFocus) * (1 - matM) * (1 - s1);
     if (dm > 0.02) {
-      const dotRingR = BASE_R * 1.18 * (1 - s1 * 0.5);
-      const dotR = BASE_R * 0.145 * dm;
+      const dotRingR = BASE_R * 1.18 * dialScale * (1 - s1 * 0.5);
+      const dotR = BASE_R * 0.145 * dialScale * dm;
 
       ctx.save();
       ctx.globalAlpha = dm;
@@ -1343,7 +1464,7 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = T.textPrimary;
-        ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
+        ctx.font = `700 ${BASE_R * 0.16 * dialScale}px "Segoe UI", sans-serif`;
         ctx.fillText('AUTHENTICATING', 0, 0);
       }
 
@@ -1354,7 +1475,7 @@
       ctx.save();
       ctx.globalAlpha = Math.min(1, rm * 1.4);
       ctx.fillStyle = T.textPrimary;
-      ctx.font = `700 ${BASE_R * 0.16}px "Segoe UI", sans-serif`;
+      ctx.font = `700 ${BASE_R * 0.16 * dialScale}px "Segoe UI", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
@@ -1364,11 +1485,11 @@
             ? 'EXPANDING RING'
             : 'DIVIDING 6 SECTORS'
           : 'CYCLING KERNEL // REBOOT';
-      ctx.fillText(statusText, 0, -BASE_R * 0.18);
+      ctx.fillText(statusText, 0, -BASE_R * 0.18 * dialScale);
 
-      const barW = BASE_R * 2.05;
-      const barH = BASE_R * 0.24;
-      const barY = BASE_R * 0.22;
+      const barW = BASE_R * 2.05 * dialScale;
+      const barH = BASE_R * 0.24 * dialScale;
+      const barY = BASE_R * 0.22 * dialScale;
       traceHexCellRack(0, barY, barW, barH);
       ctx.fillStyle = T.hexBtnMutedFill;
       ctx.fill();
@@ -1389,8 +1510,9 @@
 
   // --- DRAW: MATRIX / HONEYCOMB VIEW ---
   function getMatrixHexNodes() {
-    const clusterR = BASE_R * 1.45;
-    const ringDist = clusterR * SQRT3 + BASE_R * 0.14;
+    const sc = !isWideScreen() && isNonMobileScreen() ? 0.85 : 1.0;
+    const clusterR = BASE_R * 1.45 * sc;
+    const ringDist = clusterR * SQRT3 + BASE_R * 0.14 * sc;
     const nodes = [];
     for (let i = 0; i < 6; i++) {
       const ang = -Math.PI / 2 + (i * Math.PI) / 3;
@@ -1414,6 +1536,15 @@
         y: BASE_R * 1.45,
         w: BASE_R * 3.8,
         h: BASE_R * 0.52
+      };
+    }
+    if (isNonMobileScreen()) {
+      return {
+        id: 'MATRIX_COLLAPSE',
+        x: 0,
+        y: BASE_R * 3.85,
+        w: BASE_R * 3.5,
+        h: BASE_R * 0.48
       };
     }
     return {
@@ -1512,15 +1643,16 @@
 
     const z = camera.zoom.val;
     const nodes = getMatrixHexNodes();
-    const coreR = BASE_R * 1.45;
+    const sc = !isWideScreen() && isNonMobileScreen() ? 0.85 : 1.0;
+    const coreR = BASE_R * 1.45 * sc;
 
     ctx.save();
     ctx.globalAlpha = mm;
 
-    const coreScale = 0.6 + 0.4 * mm;
+    const coreScale = (0.6 + 0.4 * mm) * sc;
     ctx.save();
     ctx.scale(coreScale, coreScale);
-    drawBeveledHexNode(0, 0, coreR, false, hoveredHit === 'MATRIX_CORE', '', false);
+    drawBeveledHexNode(0, 0, BASE_R * 1.45, false, hoveredHit === 'MATRIX_CORE', '', false);
     ctx.restore();
 
     nodes.forEach(n => {
@@ -1528,12 +1660,12 @@
       const isHovered = hoveredHit === n.id;
       const nx = n.x * mm;
       const ny = n.y * mm;
-      const sc = 0.45 + 0.55 * mm + (isHovered ? 0.025 : 0);
+      const nodeSc = (0.45 + 0.55 * mm + (isHovered ? 0.025 : 0)) * sc;
 
       ctx.save();
       ctx.translate(nx, ny);
-      ctx.scale(sc, sc);
-      drawBeveledHexNode(0, 0, n.r, isActive, isHovered, n.sector.label, true);
+      ctx.scale(nodeSc, nodeSc);
+      drawBeveledHexNode(0, 0, BASE_R * 1.45, isActive, isHovered, n.sector.label, true);
       ctx.restore();
     });
 
@@ -1571,25 +1703,11 @@
 
   // --- OPERATOR LOGIN & HUB MENU HEX-CELL BARS ---
   function getLoginStripsWorld() {
-    if (isWideScreen()) {
-      const cx = BASE_R * 6.05;
-      const stripW = BASE_R * 5.0;
-      const stripH = BASE_R * 0.58;
-      const gapY = BASE_R * 0.74;
-      return [
-        { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: cx, y: -gapY, w: stripW, h: stripH, accent: true },
-        { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: cx, y: 0, w: stripW, h: stripH, accent: true },
-        { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: cx, y: gapY * 1.15, w: stripW * 0.76, h: stripH * 0.92, accent: false }
-      ];
-    }
-    const stripW = BASE_R * 5.05;
-    const stripH = BASE_R * 0.56;
-    const startY = BASE_R * 4.05;
-    const gapY = BASE_R * 0.70;
+    const a = getLoginStackAnchor();
     return [
-      { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: 0, y: startY, w: stripW, h: stripH, accent: true },
-      { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: 0, y: startY + gapY, w: stripW, h: stripH, accent: true },
-      { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: 0, y: startY + gapY * 2.05, w: stripW * 0.76, h: stripH * 0.92, accent: false }
+      { id: 'LOGIN_ADMIN', label: 'SCOTT // ADMIN', tag: 'CONNECT ›', x: a.cx, y: a.startY, w: a.stripW, h: a.stripH, accent: true },
+      { id: 'LOGIN_GUEST', label: 'GUEST // FIELD', tag: 'CONNECT ›', x: a.cx, y: a.startY + a.gapY, w: a.stripW, h: a.stripH, accent: true },
+      { id: 'LOGIN_CANCEL', label: 'SHUTDOWN // POWER OFF', tag: '', x: a.cx, y: a.startY + a.gapY * 2.0, w: a.stripW * 0.78, h: a.stripH * 0.92, accent: false }
     ];
   }
 
@@ -1599,22 +1717,19 @@
     if (sm <= 0.01) return;
 
     const z = camera.zoom.val;
+    const a = getLoginStackAnchor();
     ctx.save();
     ctx.globalAlpha = sm;
-
-    const headerX = isWideScreen() ? BASE_R * 6.05 : 0;
-    const headerY1 = isWideScreen() ? -BASE_R * 1.65 : -BASE_R * 3.22;
-    const headerY2 = isWideScreen() ? -BASE_R * 1.32 : -BASE_R * 2.88;
 
     ctx.fillStyle = T.textSecondary;
     ctx.font = `700 ${BASE_R * 0.145}px "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TERMINAL ACCESS // OPERATOR LOGIN', headerX, headerY1);
+    ctx.fillText('TERMINAL ACCESS // OPERATOR LOGIN', a.cx, a.headerY1);
 
     ctx.fillStyle = T.textPrimary;
     ctx.font = `700 ${BASE_R * 0.22}px "Segoe UI", sans-serif`;
-    ctx.fillText('SELECT OPERATOR PROFILE', headerX, headerY2);
+    ctx.fillText('SELECT OPERATOR PROFILE', a.cx, a.headerY2);
 
     getLoginStripsWorld().forEach(s => {
       const hovered = hoveredHit === s.id;
@@ -1647,35 +1762,15 @@
 
   function getHubMenuStripsWorld() {
     const sector = SECTORS[activeSectorIdx];
-    if (isWideScreen()) {
-      const cx = BASE_R * 6.05;
-      const stripW = BASE_R * 5.25;
-      const stripH = BASE_R * 0.58;
-      const gapY = BASE_R * 0.75;
-      return sector.items.map((item, idx) => ({
-        id: `HUB_ITEM_${idx}`,
-        index: idx,
-        item,
-        x: cx,
-        y: (idx - 1) * gapY,
-        w: stripW,
-        h: stripH
-      }));
-    }
-
-    const stripW = BASE_R * 5.25;
-    const stripH = BASE_R * 0.56;
-    const startY = BASE_R * 4.05;
-    const gapY = BASE_R * 0.69;
-
+    const a = getHubStackAnchor();
     return sector.items.map((item, idx) => ({
       id: `HUB_ITEM_${idx}`,
       index: idx,
       item,
-      x: 0,
-      y: startY + idx * gapY,
-      w: stripW,
-      h: stripH
+      x: a.cx,
+      y: a.startY + idx * a.gapY,
+      w: a.stripW,
+      h: a.stripH
     }));
   }
 
@@ -2083,7 +2178,7 @@
     const w = screenToWorld(sx, sy);
 
     if (appState === 'QUEUE_READY' && powerCellAlpha.val > 0.6) {
-      if (pointInFlatHex(w.x, w.y, 0, 0, BASE_R * 1.15)) {
+      if (pointInFlatHex(w.x, w.y, 0, 0, CELL_R * 1.45)) {
         return { id: 'COLD_START_CELL' };
       }
       return null;
@@ -2204,8 +2299,9 @@
     }
 
     if (appState === 'HUB' && rotorMorph.val > 0.75) {
+      const dialScale = !isWideScreen() && isNonMobileScreen() ? 0.78 : 1.0;
       const dist = Math.hypot(w.x, w.y);
-      const outerR = BASE_R * 3;
+      const outerR = BASE_R * 3 * dialScale;
       const innerR = outerR * (1 - 0.195);
 
       if (dist >= innerR * 0.94 && dist <= outerR * 1.06) {
@@ -2563,14 +2659,14 @@
     }
 
     if (appState === 'SHUTDOWN') {
-      // Step 1 (0.00s - 0.42s): Rotor/badge minimizes into center cell
-      shutdownStage1 = Math.min(1, stateTimer / 0.42);
-      // Step 2 (0.42s - 0.80s): Background honeycomb cells disappear
-      shutdownStage2 = Math.max(0, Math.min(1, (stateTimer - 0.42) / 0.38));
-      // Step 3 (0.80s - 1.15s): Filled center cell shrinks out to nothing, leaving blank screen
-      shutdownStage3 = Math.max(0, Math.min(1, (stateTimer - 0.80) / 0.35));
+      // Stage 1 (0.00s - 0.48s): Dial collapses down into a minimized cell nestled in the grid
+      shutdownStage1 = Math.min(1, stateTimer / 0.48);
+      // Stage 2 (0.48s - 0.86s): Minimized cell fades out into the grid background
+      shutdownStage2 = Math.max(0, Math.min(1, (stateTimer - 0.48) / 0.38));
+      // Stage 3 (0.86s - 1.32s): Background cells shrink and fade out to blank screen
+      shutdownStage3 = Math.max(0, Math.min(1, (stateTimer - 0.86) / 0.46));
 
-      if (stateTimer >= 1.15) {
+      if (stateTimer >= 1.32) {
         enterState('OFFLINE');
       }
     }
