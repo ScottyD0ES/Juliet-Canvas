@@ -42,7 +42,7 @@
       tileFill: '#F2F4F7',
       tileHoverFill: '#E6EAF0',
       tileSeam: '#DFE4EB',
-      tileShadow: 'rgba(18, 22, 28, 0.09)',
+      tileShadow: 'rgba(18, 22, 28, 0.11)',
       textPrimary: '#1A1D21',
       textSecondary: '#666D77',
       clockFill: '#6D737B',
@@ -71,14 +71,16 @@
       executeFill: '#B23030',
       executeHover: '#9B2424',
       abortFill: '#B6BAC1',
-      abortHover: '#A5AAB2'
+      abortHover: '#A5AAB2',
+      ripplePulse: 'rgba(94, 102, 112, 0.14)',
+      secondHandPulse: 'rgba(94, 102, 112, 0.24)'
     },
     DARK: {
       bg: '#0E1115',
       tileFill: '#15191F',
       tileHoverFill: '#1C2229',
       tileSeam: '#222832',
-      tileShadow: 'rgba(0, 0, 0, 0.48)',
+      tileShadow: 'rgba(0, 0, 0, 0.52)',
       textPrimary: '#F2F5F8',
       textSecondary: '#949CA6',
       clockFill: '#7D8692',
@@ -107,7 +109,9 @@
       executeFill: '#B23030',
       executeHover: '#C93838',
       abortFill: '#2A3038',
-      abortHover: '#353D47'
+      abortHover: '#353D47',
+      ripplePulse: 'rgba(154, 164, 176, 0.11)',
+      secondHandPulse: 'rgba(154, 164, 176, 0.22)'
     }
   };
 
@@ -317,10 +321,26 @@
   let shutdownStartMatrixMorph = 0;
   let shutdownStartSegmentDivide = 1;
 
-  const keyHome = { x: 0, y: BASE_R * 2.8 };
+  // --- LOCK SCREEN EMBEDDED LATTICE COORDINATES ---
+  // Destination lock node sits at lattice cell (0, 0).
+  // Slider knob sits on a direct lattice cell 3 steps away:
+  // - Portrait: 3 rows straight down -> axial (0, 3) => (0, 3 * CELL_H)
+  // - Landscape: 4 columns right along the axial row -> axial (4, 0) => (4 * CELL_COL_STEP, 0)
+  function getLockLatticeNodes() {
+    const dest = cellAxialToWorld(0, 0);
+    const homeCell = isWideScreen() ? { col: 4, row: 0 } : { col: 0, row: 3 };
+    const home = cellAxialToWorld(homeCell.col, homeCell.row);
+    return {
+      destCell: { col: 0, row: 0 },
+      homeCell,
+      dest,
+      home
+    };
+  }
+
   const keyTile = {
-    x: makeSpring(keyHome.x, 220, 22),
-    y: makeSpring(keyHome.y, 220, 22),
+    x: makeSpring(0, 220, 22),
+    y: makeSpring(CELL_H * 3, 220, 22),
     lift: makeSpring(0, 240, 22),
     dragging: false
   };
@@ -336,7 +356,6 @@
   let height = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-  // Rotation / layout re-evaluation seed so each orientation & content state produces a fresh organic clearance pattern
   let layoutSeed = 1;
   let lastOrientationIsLandscape = width >= height;
 
@@ -450,7 +469,6 @@
     const sm = stripsMorph.val;
     const focus = Math.max(modM, dlgM);
 
-    // 1. Central hex rotor / module / dialogue footprint
     if (rm > 0.02 || focus > 0.02) {
       const baseR = BASE_R * (1 + 2.0 * Math.max(0.05, rm)) * dialScale;
       const modR = getModuleHexRadius();
@@ -464,7 +482,6 @@
       });
     }
 
-    // 2. Stacked login strips + header space
     if (appState === 'OPERATOR_LOGIN' && sm > 0.04) {
       const a = getLoginStackAnchor();
       const totalStackH = a.gapY * 2.45 + a.stripH;
@@ -487,7 +504,6 @@
       }
     }
 
-    // 3. Stacked hub strips
     if (appState === 'HUB' && sm > 0.04) {
       const a = getHubStackAnchor();
       const totalStackH = a.gapY * 2.2 + a.stripH;
@@ -501,7 +517,6 @@
       });
     }
 
-    // 4. Matrix 6-node cluster & collapse bar
     if (matM > 0.04) {
       const sc = !isWideScreen() && isNonMobileScreen() ? 0.85 : 1.0;
       const spanR = BASE_R * 3.15 * sc * matM;
@@ -532,7 +547,6 @@
     const ap = Math.max(0, apertureOpen.val);
     const baseClearance = CELL_R * (0.48 + 0.78 * ap);
 
-    // Deterministic-yet-varied per-orientation & per-cell stochastic clearance
     const angGlobal = Math.atan2(pos.y, pos.x);
     const directionalBias =
       Math.sin(angGlobal * 2.0 + layoutSeed * 6.28) * (CELL_R * 0.52) +
@@ -566,7 +580,6 @@
       return { erode: false, alpha: 1 };
     }
 
-    // Space-driven probabilistic retention: cells near the outer boundary have a randomized chance to stay as isolated stepping stones
     const keepChance = Math.max(0, (1 - maxInfluence) * 0.42 + (h1 * h2) * 0.14);
     const roll = tileHash(col, row, Math.floor(layoutSeed * 100));
 
@@ -608,9 +621,22 @@
       ty = 0;
       tz = baseZoom * (isNonMobileScreen() && !isWideScreen() ? 1.0 : 0.96);
     } else if (appState === 'LOCK_SCREEN') {
-      tx = 0;
-      ty = isWideScreen() ? BASE_R * 0.55 : isNonMobileScreen() ? BASE_R * 0.7 : BASE_R * 1.15;
-      tz = baseZoom * 0.96;
+      // Zoom in closer on mobile/small screens so embedded lattice cells become tactile thumb-sized controls;
+      // zoom slightly out on larger tablet/desktop screens to frame the surrounding chronograph lattice.
+      const nodes = getLockLatticeNodes();
+      if (isWideScreen()) {
+        tx = nodes.home.x * 0.5;
+        ty = -CELL_H * 0.35;
+        tz = Math.min(width / (CELL_R * 15.5), height / (CELL_H * 7.5));
+      } else if (isNonMobileScreen()) {
+        tx = 0;
+        ty = CELL_H * 0.65;
+        tz = Math.min(width / (CELL_R * 12.5), height / (CELL_H * 10.5));
+      } else {
+        tx = 0;
+        ty = CELL_H * 0.65;
+        tz = width / (CELL_R * 8.6);
+      }
     } else if (appState === 'OPERATOR_LOGIN' || appState === 'HUB') {
       if (isWideScreen()) {
         tx = BASE_R * 2.25;
@@ -680,6 +706,12 @@
       bumpLayoutSeed(nowLandscape ? 'ROTATE // LANDSCAPE LATTICE' : 'ROTATE // PORTRAIT LATTICE');
     } else {
       bumpLayoutSeed();
+    }
+
+    if (appState === 'LOCK_SCREEN' && !keyTile.dragging) {
+      const nodes = getLockLatticeNodes();
+      snapSpring(keyTile.x, nodes.home.x);
+      snapSpring(keyTile.y, nodes.home.y);
     }
 
     updateCameraTargets(true);
@@ -828,10 +860,12 @@
       moduleMorph.target = 0;
       dialogueMorph.target = 0;
       topBarMorph.target = 0;
-      snapSpring(keyTile.x, keyHome.x);
-      snapSpring(keyTile.y, keyHome.y);
+
+      const nodes = getLockLatticeNodes();
+      snapSpring(keyTile.x, nodes.home.x);
+      snapSpring(keyTile.y, nodes.home.y);
       keyTile.lift.target = 0;
-      pushLog('TERMINAL LOCKED // STANDBY');
+      pushLog('TERMINAL LOCKED // LATTICE KEY EMBEDDED');
     } else if (next === 'REBOOT') {
       activeModule = null;
       dialogueContext = null;
@@ -1061,11 +1095,49 @@
     ctx.restore();
   }
 
-  // --- DRAW: DENSE FRAGMENTED HONEYCOMB LATTICE & REVERSE-STARTUP SHUTDOWN ---
+  // --- CHRONOGRAPH LATTICE WAVE HELPER ---
+  function getChronographCellPulse(pos, isLockState) {
+    const now = new Date();
+    const secFrac = now.getSeconds() + now.getMilliseconds() / 1000;
+    const minFrac = now.getMinutes() + secFrac / 60;
+
+    // 1. Outward heartbeat ripple every second from lattice origin (0,0)
+    const dist = Math.hypot(pos.x, pos.y);
+    const maxRippleR = CELL_R * 18;
+    const rippleRadius = (secFrac % 1) * maxRippleR;
+    const ringBand = CELL_R * 1.45;
+    const distToWave = Math.abs(dist - rippleRadius);
+    const secondRipple = distToWave < ringBand ? Math.cos((distToWave / ringBand) * (Math.PI * 0.5)) : 0;
+
+    // 2. Sweeping 60-second chronograph beam rotating smoothly around the lattice
+    const sweepAngle = -Math.PI / 2 + (secFrac / 60) * Math.PI * 2;
+    const cellAngle = Math.atan2(pos.y, pos.x);
+    let angDiff = sweepAngle - cellAngle;
+    while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+    while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+
+    // Trailing phosphor-like wedge behind the second-hand sweep (0 to 0.42 rad behind)
+    let sweepTrail = 0;
+    if (angDiff >= 0 && angDiff < 0.42 && dist > CELL_R * 1.1) {
+      sweepTrail = (1 - angDiff / 0.42) * 0.85;
+    }
+
+    // 3. Subtle minute hand marker ring at 60-minute angle
+    const minAngle = -Math.PI / 2 + (minFrac / 60) * Math.PI * 2;
+    let minDiff = Math.abs(minAngle - cellAngle);
+    while (minDiff > Math.PI) minDiff = Math.abs(minDiff - Math.PI * 2);
+    const minuteMark = minDiff < 0.085 && dist > CELL_R * 2.5 && dist < CELL_R * 11 ? 0.55 : 0;
+
+    const gain = isLockState ? 1.0 : 0.48;
+    return Math.min(1, (secondRipple * 0.55 + sweepTrail * 0.75 + minuteMark * 0.5) * gain);
+  }
+
+  // --- DRAW: DENSE FRAGMENTED HONEYCOMB LATTICE & CHRONOGRAPH RIPPLE ---
   function drawFilledTileSubstrate() {
     if (appState === 'OFFLINE') return;
 
     const isShuttingDown = appState === 'SHUTDOWN';
+    const isLockState = appState === 'LOCK_SCREEN';
     const popProg = tilePopProgress.val;
     if (!isShuttingDown && popProg <= 0.005) return;
 
@@ -1087,6 +1159,8 @@
 
     const bgCellScale = isShuttingDown ? Math.max(0, 1 - s3) : 1;
     const bgCellAlpha = isShuttingDown ? Math.max(0, 1 - s3) : 1;
+
+    const lockNodes = isLockState ? getLockLatticeNodes() : null;
 
     for (let col = minCol; col <= maxCol; col++) {
       for (let row = minRow; row <= maxRow; row++) {
@@ -1115,6 +1189,12 @@
 
         if (isShuttingDown && (bgCellAlpha <= 0.005 || bgCellScale <= 0.005)) continue;
 
+        // On LOCK_SCREEN, skip drawing the base background tile at the destination cell (0,0) and the slider's home socket cell so the embedded lock receptacle & slider cell sit flush inside the lattice
+        if (isLockState && lockNodes) {
+          if (col === lockNodes.destCell.col && row === lockNodes.destCell.row) continue;
+          if (col === lockNodes.homeCell.col && row === lockNodes.homeCell.row) continue;
+        }
+
         const threshold = h1 * 0.68;
         const localPop = Math.max(0, Math.min(1, (popProg - threshold) / 0.32));
         if (localPop <= 0.01) continue;
@@ -1131,6 +1211,7 @@
 
         const pDist = Math.hypot(pos.x - pw.x, pos.y - pw.y);
         const hoverTile = !isShuttingDown && tess > 0.9 && pDist < CELL_R * 0.92;
+        const chronoPulse = !isShuttingDown && tess > 0.85 ? getChronographCellPulse(pos, isLockState) : 0;
         const scalePulse = (0.72 + 0.28 * localPop) * bgCellScale;
 
         ctx.save();
@@ -1141,6 +1222,13 @@
         traceFlatHex(0, 0, tileR);
         ctx.fillStyle = hoverTile ? T.tileHoverFill : T.tileFill;
         ctx.fill();
+
+        if (chronoPulse > 0.02) {
+          ctx.fillStyle = chronoPulse > 0.45 ? T.secondHandPulse : T.ripplePulse;
+          ctx.globalAlpha = localPop * edgeAlpha * bgCellAlpha * chronoPulse;
+          ctx.fill();
+          ctx.globalAlpha = localPop * edgeAlpha * bgCellAlpha;
+        }
 
         ctx.lineWidth = 0.95 / z;
         ctx.strokeStyle = T.tileSeam;
@@ -1174,73 +1262,122 @@
     ctx.restore();
   }
 
-  // --- DRAW: LOCK SCREEN ---
+  // --- DRAW: EMBEDDED LATTICE LOCK SCREEN ---
   function drawLockScreenTiles() {
     const vis = lockUIAlpha.val;
     if (vis <= 0.01) return;
 
     const z = camera.zoom.val;
+    const nodes = getLockLatticeNodes();
+    const flushCellR = CELL_R - 0.55 / z;
+
     ctx.save();
     ctx.globalAlpha = vis;
 
+    // Digital readout positioned cleanly above the destination lattice cell
     const now = new Date();
     const hrs = String(now.getHours()).padStart(2, '0');
     const mins = String(now.getMinutes()).padStart(2, '0');
+    const secs = String(now.getSeconds()).padStart(2, '0');
+
+    const clockX = isWideScreen() ? (nodes.dest.x + nodes.home.x) * 0.5 : 0;
+    const clockY = isWideScreen() ? -CELL_H * 1.95 : -CELL_H * 1.85;
+
     ctx.fillStyle = T.clockFill;
-    ctx.font = `400 ${BASE_R * 1.15}px "Segoe UI", -apple-system, sans-serif`;
+    ctx.font = `400 ${CELL_R * 1.65}px "Segoe UI", -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${hrs}:${mins}`, 0, -BASE_R * 1.75);
+    ctx.fillText(`${hrs}:${mins}`, clockX, clockY);
 
-    traceFlatHex(0, 0, BASE_R * 0.96);
-    ctx.fillStyle = themeMode === 'LIGHT' ? '#EAECEF' : '#12161B';
+    ctx.fillStyle = T.textSecondary;
+    ctx.font = `700 ${CELL_R * 0.34}px monospace`;
+    ctx.fillText(`:${secs} // CHRONO LATTICE ACTIVE`, clockX, clockY + CELL_H * 0.72);
+
+    // Subtle recessed track cells connecting the slider home cell to the destination cell
+    const steps = isWideScreen() ? 4 : 3;
+    for (let s = 1; s < steps; s++) {
+      const p = isWideScreen() ? cellAxialToWorld(s, 0) : cellAxialToWorld(0, s);
+      traceFlatHex(p.x, p.y, flushCellR * 0.52);
+      ctx.fillStyle = T.bevelOuter;
+      ctx.globalAlpha = vis * 0.38;
+      ctx.fill();
+      ctx.globalAlpha = vis;
+    }
+
+    // 1. Embedded Destination Lock Node at lattice cell (0,0) — exact CELL_R size flush with the honeycomb grid
+    const distToDest = Math.hypot(keyTile.x.val - nodes.dest.x, keyTile.y.val - nodes.dest.y);
+    const proximity = Math.max(0, Math.min(1, 1 - distToDest / (CELL_H * 2.2)));
+
+    traceFlatHex(nodes.dest.x, nodes.dest.y, flushCellR);
+    ctx.fillStyle = themeMode === 'LIGHT' ? '#E4E8EE' : '#12161B';
     ctx.fill();
-    ctx.lineWidth = 1.1 / z;
-    ctx.strokeStyle = T.tileSeam;
+    ctx.lineWidth = 1.0 / z;
+    ctx.strokeStyle = proximity > 0.65 ? T.accentSlate : T.tileSeam;
     ctx.stroke();
 
-    const lockOuterR = BASE_R * 0.74;
-    const lockMidR = BASE_R * 0.56;
-    const lockInnerR = BASE_R * 0.42;
-
-    traceFlatHex(0, 0, lockOuterR);
-    ctx.fillStyle = T.bevelOuter;
+    // Inner beveled lock socket scaled to match the single lattice cell
+    traceFlatHex(nodes.dest.x, nodes.dest.y, flushCellR * 0.78);
+    ctx.fillStyle = proximity > 0.65 ? T.bevelActiveOuter : T.bevelOuter;
     ctx.fill();
 
-    traceFlatHex(0, 0, lockMidR);
+    traceFlatHex(nodes.dest.x, nodes.dest.y, flushCellR * 0.58);
     ctx.fillStyle = T.bevelInner;
     ctx.fill();
 
-    traceFlatHex(0, 0, lockInnerR);
+    traceFlatHex(nodes.dest.x, nodes.dest.y, flushCellR * 0.42);
     ctx.fillStyle = T.tileFill;
     ctx.fill();
 
+    // Crisp padlock glyph inside the cell
     ctx.strokeStyle = T.textSecondary;
-    ctx.lineWidth = 1.8 / z;
+    ctx.lineWidth = 1.35 / z;
     ctx.beginPath();
-    ctx.arc(0, -BASE_R * 0.06, BASE_R * 0.09, Math.PI, 0);
+    ctx.arc(nodes.dest.x, nodes.dest.y - CELL_R * 0.05, CELL_R * 0.085, Math.PI, 0);
     ctx.stroke();
 
     ctx.fillStyle = T.textSecondary;
-    ctx.fillRect(-BASE_R * 0.12, -BASE_R * 0.05, BASE_R * 0.24, BASE_R * 0.18);
+    ctx.fillRect(
+      nodes.dest.x - CELL_R * 0.11,
+      nodes.dest.y - CELL_R * 0.04,
+      CELL_R * 0.22,
+      CELL_R * 0.16
+    );
 
+    // 2. Recessed empty socket outline where the slider knob rests in the grid
+    traceFlatHex(nodes.home.x, nodes.home.y, flushCellR);
+    ctx.fillStyle = themeMode === 'LIGHT' ? '#EAECEF' : '#11151A';
+    ctx.fill();
+    ctx.lineWidth = 0.95 / z;
+    ctx.strokeStyle = T.tileSeam;
+    ctx.stroke();
+
+    // 3. Embedded Slider Knob Cell — exact CELL_R size nestled into the grid, lifts slightly when grabbed
     const hovered = hoveredHit === 'LOCK_KEY';
-    const sc = 1 + keyTile.lift.val * 0.09 + (hovered && !keyTile.dragging ? 0.025 : 0);
+    const sc = 1 + keyTile.lift.val * 0.08 + (hovered && !keyTile.dragging ? 0.025 : 0);
 
     ctx.save();
     ctx.translate(keyTile.x.val, keyTile.y.val);
     ctx.scale(sc, sc);
 
-    ctx.shadowColor = T.tileShadow;
-    ctx.shadowBlur = (10 + keyTile.lift.val * 12) / z;
-    ctx.shadowOffsetY = (4 + keyTile.lift.val * 5) / z;
+    if (keyTile.lift.val > 0.02) {
+      ctx.shadowColor = T.tileShadow;
+      ctx.shadowBlur = (8 + keyTile.lift.val * 10) / z;
+      ctx.shadowOffsetY = (3 + keyTile.lift.val * 4) / z;
+    }
 
-    traceFlatHex(0, 0, BASE_R * 0.98);
+    traceFlatHex(0, 0, flushCellR);
     ctx.fillStyle = T.keyFill;
     ctx.fill();
     ctx.shadowColor = 'transparent';
-    ctx.lineWidth = 1.4 / z;
-    ctx.strokeStyle = T.keyStroke;
+    ctx.lineWidth = 1.15 / z;
+    ctx.strokeStyle = keyTile.dragging ? T.accentSlate : T.keyStroke;
+    ctx.stroke();
+
+    // Subtle inner tactile ring on the embedded slider cell
+    traceFlatHex(0, 0, flushCellR * 0.48);
+    ctx.strokeStyle = T.bevelSeam;
+    ctx.globalAlpha = vis * 0.45;
+    ctx.lineWidth = 0.9 / z;
     ctx.stroke();
     ctx.restore();
 
@@ -2251,7 +2388,7 @@
     }
 
     if (appState === 'LOCK_SCREEN' && lockUIAlpha.val > 0.6) {
-      if (pointInFlatHex(w.x, w.y, keyTile.x.val, keyTile.y.val, BASE_R * 1.15)) {
+      if (pointInFlatHex(w.x, w.y, keyTile.x.val, keyTile.y.val, CELL_R * 1.25)) {
         return { id: 'LOCK_KEY' };
       }
       return null;
@@ -2428,15 +2565,16 @@
     const w = screenToWorld(e.clientX, e.clientY);
 
     if (keyTile.dragging) {
+      const nodes = getLockLatticeNodes();
       keyTile.x.val = w.x;
       keyTile.y.val = w.y;
       keyTile.x.target = w.x;
       keyTile.y.target = w.y;
 
-      if (Math.hypot(w.x, w.y) < BASE_R * 0.72) {
+      if (Math.hypot(w.x - nodes.dest.x, w.y - nodes.dest.y) < CELL_R * 0.95) {
         keyTile.dragging = false;
-        keyTile.x.target = 0;
-        keyTile.y.target = 0;
+        keyTile.x.target = nodes.dest.x;
+        keyTile.y.target = nodes.dest.y;
         keyTile.lift.target = 0;
         pushLog('TERMINAL UNLOCKED // RESUMING');
         enterState('HUB');
@@ -2471,16 +2609,17 @@
     const w = screenToWorld(e.clientX, e.clientY);
 
     if (keyTile.dragging) {
+      const nodes = getLockLatticeNodes();
       keyTile.dragging = false;
       keyTile.lift.target = 0;
-      if (Math.hypot(w.x, w.y) < BASE_R * 0.85) {
-        keyTile.x.target = 0;
-        keyTile.y.target = 0;
+      if (Math.hypot(w.x - nodes.dest.x, w.y - nodes.dest.y) < CELL_R * 1.15) {
+        keyTile.x.target = nodes.dest.x;
+        keyTile.y.target = nodes.dest.y;
         pushLog('TERMINAL UNLOCKED // RESUMING');
         enterState('HUB');
       } else {
-        keyTile.x.target = keyHome.x;
-        keyTile.y.target = keyHome.y;
+        keyTile.x.target = nodes.home.x;
+        keyTile.y.target = nodes.home.y;
       }
       return;
     }
